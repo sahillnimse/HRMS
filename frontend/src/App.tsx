@@ -1,146 +1,168 @@
+import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { queryClient } from '@/lib/queryClient'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { ThemeProvider } from '@/contexts/ThemeContext'
 import { BlindModeProvider } from '@/contexts/BlindModeContext'
 import { ToastProvider } from '@/components/ui/Toast'
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
+import { PageSkeleton } from '@/components/ui/Skeleton'
 import { AppShell } from '@/components/layout/AppShell'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
-import LoginPage from '@/pages/LoginPage'
-import DashboardPage from '@/pages/DashboardPage'
-import CandidatesPage from '@/pages/CandidatesPage'
-import JobsPage from '@/pages/JobsPage'
-import JobDetailPage from '@/pages/JobDetailPage'
-import UploadPage from '@/pages/UploadPage'
-import ReviewPage from '@/pages/ReviewPage'
-import CandidateDetailPage from '@/pages/CandidateDetailPage'
-import CompareCandidatesPage from '@/pages/CompareCandidatesPage'
-import PrivacyPage from '@/pages/PrivacyPage'
-import InterviewsPage from '@/pages/InterviewsPage'
-import AnalyticsPage from '@/pages/AnalyticsPage'
+import type { UserRole } from '@/types'
+
+// Route-level code splitting (Phase A3)
+const LoginPage = lazy(() => import('@/pages/LoginPage'))
+const DashboardPage = lazy(() => import('@/pages/DashboardPage'))
+const CandidatesPage = lazy(() => import('@/pages/CandidatesPage'))
+const JobsPage = lazy(() => import('@/pages/JobsPage'))
+const JobDetailPage = lazy(() => import('@/pages/JobDetailPage'))
+const UploadPage = lazy(() => import('@/pages/UploadPage'))
+const ReviewPage = lazy(() => import('@/pages/ReviewPage'))
+const CandidateDetailPage = lazy(() => import('@/pages/CandidateDetailPage'))
+const CompareCandidatesPage = lazy(() => import('@/pages/CompareCandidatesPage'))
+const PrivacyPage = lazy(() => import('@/pages/PrivacyPage'))
+const InterviewsPage = lazy(() => import('@/pages/InterviewsPage'))
+const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage'))
+
+function ShellRoute({
+  children,
+  scope,
+  allowedRoles,
+}: {
+  children: ReactNode
+  scope: string
+  allowedRoles?: UserRole[]
+}) {
+  return (
+    <ProtectedRoute allowedRoles={allowedRoles}>
+      <AppShell>
+        <ErrorBoundary scope={scope}>
+          <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+        </ErrorBoundary>
+      </AppShell>
+    </ProtectedRoute>
+  )
+}
 
 function App() {
   return (
-    <AuthProvider>
-      <BlindModeProvider>
-        <ToastProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route
-                path="/"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <DashboardPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/candidates"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <CandidatesPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/jobs"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <JobsPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/jobs/:id"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <JobDetailPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/upload"
-                element={
-                  <ProtectedRoute allowedRoles={['admin', 'recruiter']}>
-                    <AppShell>
-                      <UploadPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/review"
-                element={
-                  <ProtectedRoute allowedRoles={['admin', 'recruiter']}>
-                    <AppShell>
-                      <ReviewPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/candidates/:id"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <CandidateDetailPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/compare"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <CompareCandidatesPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/interviews"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <InterviewsPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/analytics"
-                element={
-                  <ProtectedRoute>
-                    <AppShell>
-                      <AnalyticsPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/privacy"
-                element={
-                  <ProtectedRoute allowedRoles={['admin']}>
-                    <AppShell>
-                      <PrivacyPage />
-                    </AppShell>
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </BrowserRouter>
-        </ToastProvider>
-      </BlindModeProvider>
-    </AuthProvider>
+    <ErrorBoundary scope="HRMS AI">
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <ThemeProvider>
+            <BlindModeProvider>
+              <ToastProvider>
+                <BrowserRouter>
+                  <Routes>
+                    <Route
+                      path="/login"
+                      element={
+                        <ErrorBoundary scope="Sign In">
+                          <Suspense fallback={<div className="min-h-screen bg-background" />}>
+                            <LoginPage />
+                          </Suspense>
+                        </ErrorBoundary>
+                      }
+                    />
+                    <Route
+                      path="/"
+                      element={
+                        <ShellRoute scope="Dashboard">
+                          <DashboardPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/candidates"
+                      element={
+                        <ShellRoute scope="Candidates">
+                          <CandidatesPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/jobs"
+                      element={
+                        <ShellRoute scope="Jobs">
+                          <JobsPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/jobs/:id"
+                      element={
+                        <ShellRoute scope="Job Detail">
+                          <JobDetailPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/upload"
+                      element={
+                        <ShellRoute scope="Upload Resume" allowedRoles={['admin', 'recruiter']}>
+                          <UploadPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/review"
+                      element={
+                        <ShellRoute scope="Review Resume" allowedRoles={['admin', 'recruiter']}>
+                          <ReviewPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/candidates/:id"
+                      element={
+                        <ShellRoute scope="Candidate Detail">
+                          <CandidateDetailPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/compare"
+                      element={
+                        <ShellRoute scope="Compare Candidates">
+                          <CompareCandidatesPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/interviews"
+                      element={
+                        <ShellRoute scope="Interviews">
+                          <InterviewsPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/analytics"
+                      element={
+                        <ShellRoute scope="Analytics">
+                          <AnalyticsPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/privacy"
+                      element={
+                        <ShellRoute scope="Privacy & Admin" allowedRoles={['admin']}>
+                          <PrivacyPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </BrowserRouter>
+              </ToastProvider>
+            </BlindModeProvider>
+          </ThemeProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   )
 }
 

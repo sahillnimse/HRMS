@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
@@ -9,6 +10,10 @@ export default {
         ring: 'hsl(var(--ring) / <alpha-value>)',
         background: 'hsl(var(--background) / <alpha-value>)',
         foreground: 'hsl(var(--foreground) / <alpha-value>)',
+        surface: {
+          DEFAULT: 'hsl(var(--surface) / <alpha-value>)',
+          raised: 'hsl(var(--surface-raised) / <alpha-value>)',
+        },
         primary: {
           DEFAULT: 'hsl(var(--primary) / <alpha-value>)',
           foreground: 'hsl(var(--primary-foreground) / <alpha-value>)',
@@ -29,13 +34,16 @@ export default {
           DEFAULT: 'hsl(var(--destructive) / <alpha-value>)',
           foreground: 'hsl(var(--destructive-foreground) / <alpha-value>)',
         },
-        // CollectUI-inspired Ocean Teal brand scale
+        success: 'hsl(var(--success) / <alpha-value>)',
+        warning: 'hsl(var(--warning) / <alpha-value>)',
+        danger: 'hsl(var(--danger) / <alpha-value>)',
+        info: 'hsl(var(--info) / <alpha-value>)',
         brand: {
           50: '#edfaf7',
           100: '#d2f4ec',
           200: '#a7e9db',
           300: '#6fd7c3',
-          400: '#35bea7',
+          400: '#2dd4bf',
           500: '#0f9d8a',
           600: '#0d8274',
           700: '#0b685e',
@@ -43,7 +51,6 @@ export default {
           900: '#0f4540',
           950: '#062926',
         },
-        // Warm Coral accent for energetic CollectUI highlights
         coral: {
           50: '#fff4f2',
           100: '#ffe5e0',
@@ -55,22 +62,21 @@ export default {
           700: '#bc331d',
         },
       },
+      borderRadius: {
+        xl: '12px',
+        '2xl': '16px',
+        '3xl': '20px',
+      },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        display: [
-          'Plus Jakarta Sans',
-          'Inter',
-          'ui-sans-serif',
-          'system-ui',
-          'sans-serif',
-        ],
+        display: ['Plus Jakarta Sans', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        card: '0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 20px -10px rgba(15, 23, 42, 0.08)',
-        'card-hover':
-          '0 12px 32px -12px rgba(13, 130, 116, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.06)',
-        glow: '0 10px 26px -10px rgba(15, 157, 138, 0.55)',
-        float: '0 4px 14px -2px rgba(15, 23, 42, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.06)',
+        soft: 'var(--shadow-soft)',
+        card: 'var(--shadow-card)',
+        'card-hover': 'var(--shadow-card-hover)',
+        glow: 'var(--shadow-glow)',
+        float: 'var(--shadow-float)',
       },
       keyframes: {
         'fade-in': {
@@ -110,15 +116,15 @@ export default {
         },
       },
       animation: {
-        'fade-in': 'fade-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both',
-        'fade-up': 'fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both',
-        'scale-in': 'scale-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both',
-        'slide-in-left': 'slide-in-left 0.35s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'fade-in': 'fade-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'fade-up': 'fade-up 0.44s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'scale-in': 'scale-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'slide-in-left': 'slide-in-left 0.3s cubic-bezier(0.16, 1, 0.3, 1) both',
         float: 'float 6s ease-in-out infinite',
-        'bar-grow': 'bar-grow 0.7s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'bar-grow': 'bar-grow 0.65s cubic-bezier(0.16, 1, 0.3, 1) both',
         shimmer: 'shimmer 1.6s infinite',
         dash: 'dash 0.8s linear infinite',
-        'pulse-soft': 'pulse-soft 3.4s ease-in-out infinite',
+        'pulse-soft': 'pulse-soft 3s ease-in-out infinite',
       },
     },
   },

@@ -1,5 +1,7 @@
 import { useState, useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '@/lib/api'
+import { invalidateAfterMutation, queryKeys } from '@/lib/queryClient'
 import type {
   CandidateFilters,
   CandidateResponse,
@@ -18,6 +20,7 @@ export interface HybridSearchMeta {
 }
 
 export function useCandidates() {
+  const qc = useQueryClient()
   const [candidates, setCandidates] = useState<CandidateSearchItem[]>([])
   const [stats, setStats] = useState<CandidateStats | null>(null)
   const [pagination, setPagination] = useState({
@@ -37,30 +40,36 @@ export function useCandidates() {
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<CandidateResponse | null>(null)
 
-  const fetchCandidates = useCallback(async (params?: CandidateFilters) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await api.get<PaginatedCandidates>('/candidates/', { params })
-      setCandidates(response.data.items)
-      setPagination({
-        total: response.data.total,
-        page: response.data.page,
-        page_size: response.data.page_size,
-        pages: response.data.pages,
-      })
-      setSearchMeta({
-        active: false,
-        semantic_enabled: false,
-        semantic_used: false,
-        normalized_skills_filter: [],
-      })
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to load candidates'))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const fetchCandidates = useCallback(
+    async (params?: CandidateFilters) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const data = await qc.fetchQuery({
+          queryKey: queryKeys.candidates.list(params as Record<string, unknown> | undefined),
+          queryFn: async () => (await api.get<PaginatedCandidates>('/candidates/', { params })).data,
+        })
+        setCandidates(data.items)
+        setPagination({
+          total: data.total,
+          page: data.page,
+          page_size: data.page_size,
+          pages: data.pages,
+        })
+        setSearchMeta({
+          active: false,
+          semantic_enabled: false,
+          semantic_used: false,
+          normalized_skills_filter: [],
+        })
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to load candidates'))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [qc],
+  )
 
   const searchCandidates = useCallback(
     async (params: {
@@ -75,19 +84,23 @@ export function useCandidates() {
       setLoading(true)
       setError(null)
       try {
-        const response = await api.get<CandidateSearchResponse>('/candidates/search', { params })
-        setCandidates(response.data.items)
+        const data = await qc.fetchQuery({
+          queryKey: queryKeys.candidates.search(params as Record<string, unknown>),
+          queryFn: async () =>
+            (await api.get<CandidateSearchResponse>('/candidates/search', { params })).data,
+        })
+        setCandidates(data.items)
         setPagination({
-          total: response.data.total,
-          page: response.data.page,
-          page_size: response.data.page_size,
-          pages: response.data.pages,
+          total: data.total,
+          page: data.page,
+          page_size: data.page_size,
+          pages: data.pages,
         })
         setSearchMeta({
           active: true,
-          semantic_enabled: response.data.semantic_enabled,
-          semantic_used: response.data.semantic_used,
-          normalized_skills_filter: response.data.normalized_skills_filter || [],
+          semantic_enabled: data.semantic_enabled,
+          semantic_used: data.semantic_used,
+          normalized_skills_filter: data.normalized_skills_filter || [],
         })
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to search candidates'))
@@ -95,29 +108,35 @@ export function useCandidates() {
         setLoading(false)
       }
     },
-    [],
+    [qc],
   )
 
   const fetchStats = useCallback(async () => {
     setStatsLoading(true)
     try {
-      const response = await api.get<CandidateStats>('/candidates/stats')
-      setStats(response.data)
-      return response.data
+      const data = await qc.fetchQuery({
+        queryKey: queryKeys.candidates.stats(),
+        queryFn: async () => (await api.get<CandidateStats>('/candidates/stats')).data,
+      })
+      setStats(data)
+      return data
     } catch {
       return null
     } finally {
       setStatsLoading(false)
     }
-  }, [])
+  }, [qc])
 
   const createCandidate = useCallback(
-    async (payload: CandidateUpdate & { resume_file_id?: string | null }): Promise<CandidateResponse | null> => {
+    async (
+      payload: CandidateUpdate & { resume_file_id?: string | null },
+    ): Promise<CandidateResponse | null> => {
       setLoading(true)
       setError(null)
       try {
         const response = await api.post<CandidateResponse>('/candidates/', payload)
         setSelected(response.data)
+        await invalidateAfterMutation(qc, 'candidate.create', { candidateId: response.data.id })
         return response.data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to save candidate'))
@@ -126,7 +145,7 @@ export function useCandidates() {
         setLoading(false)
       }
     },
-    [],
+    [qc],
   )
 
   const updateCandidate = useCallback(
@@ -136,6 +155,7 @@ export function useCandidates() {
       try {
         const response = await api.put<CandidateResponse>(`/candidates/${id}`, payload)
         setSelected(response.data)
+        await invalidateAfterMutation(qc, 'candidate.update', { candidateId: id })
         return response.data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to update candidate'))
@@ -144,7 +164,7 @@ export function useCandidates() {
         setLoading(false)
       }
     },
-    [],
+    [qc],
   )
 
   const getCandidate = useCallback(
@@ -152,11 +172,18 @@ export function useCandidates() {
       setLoading(true)
       setError(null)
       try {
-        const response = await api.get<CandidateResponse>(`/candidates/${id}`, {
-          params: opts?.blind ? { blind: true } : undefined,
+        const blind = Boolean(opts?.blind)
+        const data = await qc.fetchQuery({
+          queryKey: queryKeys.candidates.detail(id, blind),
+          queryFn: async () =>
+            (
+              await api.get<CandidateResponse>(`/candidates/${id}`, {
+                params: blind ? { blind: true } : undefined,
+              })
+            ).data,
         })
-        setSelected(response.data)
-        return response.data
+        setSelected(data)
+        return data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to load candidate'))
         return null
@@ -164,22 +191,26 @@ export function useCandidates() {
         setLoading(false)
       }
     },
-    [],
+    [qc],
   )
 
-  const deleteCandidate = useCallback(async (id: string): Promise<boolean> => {
-    setLoading(true)
-    setError(null)
-    try {
-      await api.delete(`/candidates/${id}`)
-      return true
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to delete candidate'))
-      return false
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const deleteCandidate = useCallback(
+    async (id: string): Promise<boolean> => {
+      setLoading(true)
+      setError(null)
+      try {
+        await api.delete(`/candidates/${id}`)
+        await invalidateAfterMutation(qc, 'candidate.delete', { candidateId: id })
+        return true
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to delete candidate'))
+        return false
+      } finally {
+        setLoading(false)
+      }
+    },
+    [qc],
+  )
 
   return {
     candidates,

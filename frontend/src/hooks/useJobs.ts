@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '@/lib/api'
+import { invalidateAfterMutation, queryKeys } from '@/lib/queryClient'
 import type {
   ApplicationItem,
   ApplicationStage,
@@ -11,6 +13,7 @@ import type {
 } from '@/types'
 
 export function useJobs() {
+  const qc = useQueryClient()
   const [jobs, setJobs] = useState<JobItem[]>([])
   const [jobDetail, setJobDetail] = useState<JobDetail | null>(null)
   const [matches, setMatches] = useState<JobMatchItem[]>([])
@@ -24,9 +27,12 @@ export function useJobs() {
       setLoading(true)
       setError(null)
       try {
-        const res = await api.get<JobItem[]>('/jobs/', { params })
-        setJobs(res.data)
-        return res.data
+        const data = await qc.fetchQuery({
+          queryKey: queryKeys.jobs.list(params as Record<string, unknown> | undefined),
+          queryFn: async () => (await api.get<JobItem[]>('/jobs/', { params })).data,
+        })
+        setJobs(data)
+        return data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to load jobs'))
         return []
@@ -34,59 +40,74 @@ export function useJobs() {
         setLoading(false)
       }
     },
-    [],
+    [qc],
   )
 
-  const fetchJobDetail = useCallback(async (jobId: string) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await api.get<JobDetail>(`/jobs/${jobId}`)
-      setJobDetail(res.data)
-      return res.data
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to load job'))
-      return null
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const fetchJobDetail = useCallback(
+    async (jobId: string) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const data = await qc.fetchQuery({
+          queryKey: queryKeys.jobs.detail(jobId),
+          queryFn: async () => (await api.get<JobDetail>(`/jobs/${jobId}`)).data,
+        })
+        setJobDetail(data)
+        return data
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to load job'))
+        return null
+      } finally {
+        setLoading(false)
+      }
+    },
+    [qc],
+  )
 
-  const createJob = useCallback(async (payload: JobPayload): Promise<JobItem | null> => {
-    setError(null)
-    try {
-      const res = await api.post<JobItem>('/jobs/', payload)
-      return res.data
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to create job'))
-      return null
-    }
-  }, [])
+  const createJob = useCallback(
+    async (payload: JobPayload): Promise<JobItem | null> => {
+      setError(null)
+      try {
+        const res = await api.post<JobItem>('/jobs/', payload)
+        await invalidateAfterMutation(qc, 'job.create', { jobId: res.data.id })
+        return res.data
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to create job'))
+        return null
+      }
+    },
+    [qc],
+  )
 
   const updateJob = useCallback(
     async (jobId: string, payload: Partial<JobPayload>): Promise<JobItem | null> => {
       setError(null)
       try {
         const res = await api.put<JobItem>(`/jobs/${jobId}`, payload)
+        await invalidateAfterMutation(qc, 'job.update', { jobId })
         return res.data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to update job'))
         return null
       }
     },
-    [],
+    [qc],
   )
 
-  const deleteJob = useCallback(async (jobId: string): Promise<boolean> => {
-    setError(null)
-    try {
-      await api.delete(`/jobs/${jobId}`)
-      return true
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to delete job'))
-      return false
-    }
-  }, [])
+  const deleteJob = useCallback(
+    async (jobId: string): Promise<boolean> => {
+      setError(null)
+      try {
+        await api.delete(`/jobs/${jobId}`)
+        await invalidateAfterMutation(qc, 'job.delete', { jobId })
+        return true
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to delete job'))
+        return false
+      }
+    },
+    [qc],
+  )
 
   const addApplication = useCallback(
     async (candidateId: string, jobId: string, stage: ApplicationStage = 'applied') => {
@@ -97,13 +118,14 @@ export function useJobs() {
           job_id: jobId,
           stage,
         })
+        await invalidateAfterMutation(qc, 'application.change', { candidateId, jobId })
         return res.data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to add candidate to job'))
         return null
       }
     },
-    [],
+    [qc],
   )
 
   const moveStage = useCallback(
@@ -118,40 +140,54 @@ export function useJobs() {
           stage,
           ...opts,
         })
+        await invalidateAfterMutation(qc, 'application.change', {
+          candidateId: res.data.candidate_id,
+          jobId: res.data.job_id,
+        })
         return res.data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to update stage'))
         return null
       }
     },
-    [],
+    [qc],
   )
 
-  const removeApplication = useCallback(async (applicationId: string): Promise<boolean> => {
-    setError(null)
-    try {
-      await api.delete(`/applications/${applicationId}`)
-      return true
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to remove candidate from job'))
-      return false
-    }
-  }, [])
+  const removeApplication = useCallback(
+    async (applicationId: string): Promise<boolean> => {
+      setError(null)
+      try {
+        await api.delete(`/applications/${applicationId}`)
+        await invalidateAfterMutation(qc, 'application.change')
+        return true
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to remove candidate from job'))
+        return false
+      }
+    },
+    [qc],
+  )
 
-  const fetchJobMatches = useCallback(async (jobId: string): Promise<JobMatchItem[]> => {
-    setMatchesLoading(true)
-    setError(null)
-    try {
-      const res = await api.get<JobMatchItem[]>(`/jobs/${jobId}/matches`)
-      setMatches(res.data)
-      return res.data
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to load match scores'))
-      return []
-    } finally {
-      setMatchesLoading(false)
-    }
-  }, [])
+  const fetchJobMatches = useCallback(
+    async (jobId: string): Promise<JobMatchItem[]> => {
+      setMatchesLoading(true)
+      setError(null)
+      try {
+        const data = await qc.fetchQuery({
+          queryKey: queryKeys.jobs.matches(jobId),
+          queryFn: async () => (await api.get<JobMatchItem[]>(`/jobs/${jobId}/matches`)).data,
+        })
+        setMatches(data)
+        return data
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to load match scores'))
+        return []
+      } finally {
+        setMatchesLoading(false)
+      }
+    },
+    [qc],
+  )
 
   const runJobMatch = useCallback(
     async (
@@ -166,6 +202,8 @@ export function useJobs() {
           include_explanations: opts?.include_explanations ?? true,
         })
         setMatches(res.data)
+        qc.setQueryData(queryKeys.jobs.matches(jobId), res.data)
+        await invalidateAfterMutation(qc, 'job.match', { jobId })
         return res.data
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to run match scoring'))
@@ -174,7 +212,7 @@ export function useJobs() {
         setScoring(false)
       }
     },
-    [],
+    [qc],
   )
 
   return {

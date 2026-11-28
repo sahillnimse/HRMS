@@ -1,11 +1,18 @@
 export type UserRole = 'admin' | 'recruiter' | 'viewer'
 
+export interface UserPreferences {
+  theme?: 'system' | 'light' | 'dark'
+  density?: 'comfortable' | 'compact'
+  notifications?: Record<string, boolean>
+}
+
 export interface User {
   id: string
   email: string
   full_name: string
   role: UserRole
   is_active: boolean
+  preferences?: UserPreferences
   created_at: string
   updated_at: string
 }
