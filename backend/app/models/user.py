@@ -2,8 +2,10 @@ from datetime import datetime
 import enum
 from uuid import UUID as PyUUID
 
-from sqlalchemy import Boolean, DateTime, Enum as SAEnum, ForeignKey, String
-from sqlalchemy.dialects.postgresql import UUID
+from typing import Any
+
+from sqlalchemy import Boolean, DateTime, Enum as SAEnum, ForeignKey, String, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -29,6 +31,12 @@ class User(Base):
         default=UserRole.recruiter,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    preferences: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
 
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
         "RefreshToken",

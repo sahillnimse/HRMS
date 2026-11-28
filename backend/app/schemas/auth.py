@@ -1,12 +1,18 @@
 """Pydantic v2 schemas for authentication and user management."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.user import UserRole
+
+
+class UserPreferencesUpdate(BaseModel):
+    theme: Optional[Literal["system", "light", "dark"]] = None
+    density: Optional[Literal["comfortable", "compact"]] = None
+    notifications: Optional[dict[str, bool]] = None
 
 
 class LoginRequest(BaseModel):
@@ -28,6 +34,7 @@ class UserResponse(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    preferences: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 

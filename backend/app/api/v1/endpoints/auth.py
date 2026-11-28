@@ -22,7 +22,14 @@ from app.crud.user import (
     revoke_refresh_token,
 )
 from app.models.user import User, UserRole
-from app.schemas.auth import LoginRequest, TokenResponse, UserCreate, UserResponse
+from app.schemas.auth import (
+    LoginRequest,
+    TokenResponse,
+    UserCreate,
+    UserPreferencesUpdate,
+    UserResponse,
+)
+from app.services.audit import record_audit
 
 router = APIRouter()
 
@@ -212,6 +219,35 @@ async def logout_all(
 @router.get("/me", response_model=UserResponse)
 async def me(current_user: User = Depends(get_current_user)):
     """Return the currently authenticated user's profile."""
+    return current_user
+
+
+@router.patch("/me/preferences", response_model=UserResponse)
+async def update_my_preferences(
+    payload: UserPreferencesUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update the authenticated user's UI preferences (theme, density, notifications)."""
+    before = dict(current_user.preferences or {})
+    merged = dict(before)
+    updates = payload.model_dump(exclude_none=True)
+    if "notifications" in updates and isinstance(before.get("notifications"), dict):
+        merged["notifications"] = {**before["notifications"], **updates.pop("notifications")}
+    merged.update(updates)
+    current_user.preferences = merged
+    db.add(current_user)
+    await db.commit()
+    await db.refresh(current_user)
+
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="update",
+        entity="user_preferences",
+        entity_id=current_user.id,
+        metadata={"updated_keys": sorted(payload.model_dump(exclude_none=True).keys())},
+    )
     return current_user
 
 
