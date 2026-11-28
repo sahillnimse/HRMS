@@ -14,11 +14,11 @@ const buttonVariants = cva(
         destructive:
           'bg-gradient-to-b from-coral-500 to-coral-600 text-white shadow-sm hover:from-coral-600 hover:to-coral-700',
         outline:
-          'border border-slate-200/90 bg-white text-slate-700 shadow-sm hover:border-brand-200 hover:bg-brand-50/40 hover:text-brand-800',
-        secondary: 'bg-stone-100 text-slate-800 hover:bg-stone-200/80',
-        ghost: 'text-slate-600 hover:bg-brand-50/60 hover:text-brand-800',
-        link: 'text-brand-600 underline-offset-4 hover:underline',
-        soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100/90',
+          'border border-border bg-surface text-foreground shadow-sm hover:border-brand-300 hover:bg-accent hover:text-accent-foreground',
+        secondary: 'bg-secondary text-secondary-foreground hover:bg-muted',
+        ghost: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+        link: 'text-brand-600 dark:text-brand-400 underline-offset-4 hover:underline',
+        soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100/90 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/25',
       },
       size: {
         default: 'h-10 px-4',

@@ -10,8 +10,10 @@ import {
   ChevronLeft,
   Eye,
   EyeOff,
+  Keyboard,
   LayoutDashboard,
   LogOut,
+  Search,
   Shield,
   Sparkles,
   Upload,
@@ -21,6 +23,10 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useBlindMode } from '@/contexts/BlindModeContext'
 import { Avatar } from '@/components/ui/Avatar'
 import { Badge } from '@/components/ui/Badge'
+import { ThemeToggle } from '@/components/ui/ThemeToggle'
+import { NotificationBell } from '@/components/ui/NotificationBell'
+import { KeyboardShortcutsModal } from '@/components/ui/KeyboardShortcutsModal'
+import { CommandPalette } from '@/components/CommandPalette'
 import { cn } from '@/lib/utils'
 
 const SIDEBAR_STORAGE_KEY = 'hrms_sidebar_collapsed'
@@ -317,7 +323,7 @@ function Sidebar({
   )
 }
 
-function MobileNav() {
+function MobileNav({ onOpenCommand }: { onOpenCommand: () => void }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { canWrite, isAdmin, logout } = useAuth()
@@ -327,10 +333,18 @@ function MobileNav() {
   )
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-stone-200/80 bg-white/90 px-4 backdrop-blur-md lg:hidden">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface/90 px-4 backdrop-blur-md lg:hidden">
       <BrandMark />
-      <nav className="flex items-center gap-1">
-        {visibleNav.map((item) => {
+      <nav className="flex items-center gap-1" aria-label="Mobile navigation">
+        <button
+          type="button"
+          onClick={onOpenCommand}
+          aria-label="Open command palette"
+          className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-surface-raised hover:text-foreground"
+        >
+          <Search size={17} />
+        </button>
+        {visibleNav.slice(0, 4).map((item) => {
           const Icon = item.icon
           const active = item.match(pathname)
           return (
@@ -340,13 +354,15 @@ function MobileNav() {
               aria-label={item.label}
               className={cn(
                 'flex h-9 w-9 items-center justify-center rounded-xl transition',
-                active ? 'bg-brand-50 text-brand-700' : 'text-slate-500 hover:bg-stone-100',
+                active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-surface-raised',
               )}
             >
               <Icon size={18} />
             </Link>
           )
         })}
+        <ThemeToggle compact />
+        <NotificationBell />
         <button
           type="button"
           onClick={toggleBlindMode}
@@ -354,7 +370,7 @@ function MobileNav() {
           title="Toggle Blind Screening Mode"
           className={cn(
             'flex h-9 w-9 items-center justify-center rounded-xl transition',
-            blindMode ? 'bg-amber-100 text-amber-800' : 'text-slate-500 hover:bg-stone-100',
+            blindMode ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' : 'text-muted-foreground hover:bg-surface-raised',
           )}
         >
           {blindMode ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -366,7 +382,7 @@ function MobileNav() {
             navigate('/login', { replace: true })
           }}
           aria-label="Sign out"
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-coral-50 hover:text-coral-600"
+          className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-coral-50 hover:text-coral-600"
         >
           <LogOut size={17} />
         </button>
@@ -377,6 +393,8 @@ function MobileNav() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { blindMode, toggleBlindMode } = useBlindMode()
+  const [commandOpen, setCommandOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true'
@@ -397,12 +415,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     })
   }
 
-  // Keyboard shortcut Ctrl+B / Cmd+B to toggle sidebar
+  // Global keyboard shortcuts: Ctrl/Cmd+K (Command Palette), Ctrl/Cmd+B (Sidebar), ? (Shortcuts help)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      const isEditable =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        (e.target as HTMLElement | null)?.isContentEditable
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandOpen((v) => !v)
+        return
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
-        const tag = (e.target as HTMLElement | null)?.tagName
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+        if (isEditable) return
         e.preventDefault()
         setCollapsed((prev) => {
           const next = !prev
@@ -413,6 +442,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
           return next
         })
+        return
+      }
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditable) {
+        e.preventDefault()
+        setShortcutsOpen((v) => !v)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -420,37 +454,75 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background text-foreground">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <Sidebar collapsed={collapsed} onToggleCollapse={toggleCollapse} />
-      <MobileNav />
+      <MobileNav onOpenCommand={() => setCommandOpen(true)} />
       <div
         className={cn(
           'transition-[padding-left] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]',
           collapsed ? 'lg:pl-[82px]' : 'lg:pl-[264px]',
         )}
       >
+        {/* Desktop Global Utility Bar */}
+        <div className="sticky top-0 z-20 hidden h-14 items-center justify-between border-b border-border bg-surface/85 px-6 backdrop-blur-md lg:flex lg:px-10">
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            className="flex w-80 items-center justify-between rounded-xl border border-border bg-surface-raised px-3 py-1.5 text-xs text-muted-foreground transition hover:border-brand-300 hover:text-foreground"
+            aria-label="Open Command Palette (Ctrl+K)"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Search size={14} className="text-brand-600 dark:text-brand-400" />
+              <span>Search candidates, jobs, or actions…</span>
+            </span>
+            <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+              Ctrl K
+            </kbd>
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle showDensity />
+            <NotificationBell />
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="Keyboard shortcuts (?)"
+              title="Keyboard shortcuts (?)"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-muted-foreground transition hover:border-brand-300 hover:bg-accent hover:text-foreground"
+            >
+              <Keyboard size={16} />
+            </button>
+          </div>
+        </div>
+
         {blindMode && (
-          <div className="border-b border-amber-200 bg-amber-50/90 px-4 py-2 text-xs text-amber-900 backdrop-blur sm:px-6 lg:px-10 animate-fade-in">
+          <div className="border-b border-amber-200 bg-amber-50/90 px-4 py-2 text-xs text-amber-900 backdrop-blur sm:px-6 lg:px-10 animate-fade-in dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
             <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3">
               <span className="inline-flex items-center gap-2 font-medium">
-                <EyeOff size={14} className="shrink-0 text-amber-600" />
+                <EyeOff size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
                 Blind Screening Mode is active — candidate names, emails, phones, social links, and
                 institutions are masked across views and exports.
               </span>
               <button
                 type="button"
                 onClick={toggleBlindMode}
-                className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100"
+                className="shrink-0 rounded-lg border border-amber-300 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200"
               >
                 Turn Off
               </button>
             </div>
           </div>
         )}
-        <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+        <main id="main-content" className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
           {children}
         </main>
       </div>
+
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+      <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   )
 }
