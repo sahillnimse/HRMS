@@ -41,6 +41,104 @@ router = APIRouter()
 READ_ROLES = (UserRole.admin, UserRole.recruiter, UserRole.viewer)
 
 
+@router.get("/dashboard-summary", response_model=dict)
+async def analytics_dashboard_summary(
+    blind: bool = Query(default=False),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(*READ_ROLES)),
+):
+    """Phase C Bento Dashboard summary: KPIs, 14-day sparklines, and Needs Attention counts."""
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import func, select
+    from app.models.backlog import ErasureRequest
+    from app.models.candidate import Candidate, ParseJob, ParseJobStatus
+    from app.models.pipeline import Job, JobStatus
+    from app.models.workflow import Interview, InterviewStatus, Offer, OfferStatus, Scorecard
+
+    await ensure_settings_loaded(db)
+    now = datetime.now(timezone.utc)
+    week_end = now + timedelta(days=7)
+
+    open_jobs = int(
+        (await db.execute(select(func.count()).select_from(Job).where(Job.status == JobStatus.open.value))).scalar_one()
+    )
+    interviews_this_week = int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(Interview)
+                .where(
+                    Interview.status == InterviewStatus.scheduled.value,
+                    Interview.scheduled_at >= now,
+                    Interview.scheduled_at <= week_end,
+                )
+            )
+        ).scalar_one()
+    )
+    offers_pending = int(
+        (
+            await db.execute(
+                select(func.count())
+                .select_from(Offer)
+                .where(Offer.status.in_([OfferStatus.draft.value, OfferStatus.extended.value]))
+            )
+        ).scalar_one()
+    )
+    failed_parses = int(
+        (
+            await db.execute(
+                select(func.count()).select_from(ParseJob).where(ParseJob.status == ParseJobStatus.failed.value)
+            )
+        ).scalar_one()
+    )
+    pending_erasures = int(
+        (
+            await db.execute(
+                select(func.count()).select_from(ErasureRequest).where(ErasureRequest.status == "pending")
+            )
+        ).scalar_one()
+    )
+
+    # Completed interviews without any submitted scorecard
+    completed_ivs = (
+        await db.execute(select(Interview.id).where(Interview.status == InterviewStatus.completed.value))
+    ).scalars().all()
+    scored_ids = set(
+        (await db.execute(select(Scorecard.interview_id).distinct())).scalars().all()
+    )
+    pending_scorecards = sum(1 for iv_id in completed_ivs if iv_id not in scored_ids)
+
+    # 14-day candidate creation sparkline
+    since = now - timedelta(days=13)
+    recent_dates = (
+        await db.execute(select(Candidate.created_at).where(Candidate.created_at >= since))
+    ).scalars().all()
+    day_buckets: dict[str, int] = {}
+    for i in range(14):
+        day_buckets[(since + timedelta(days=i)).strftime("%Y-%m-%d")] = 0
+    for dt in recent_dates:
+        k = dt.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        if k in day_buckets:
+            day_buckets[k] += 1
+
+    stuck = await get_stuck_applications(db, blind=blind)
+    tth = await get_time_to_hire_analytics(db)
+
+    return {
+        "open_jobs": open_jobs,
+        "interviews_this_week": interviews_this_week,
+        "offers_pending": offers_pending,
+        "avg_time_to_hire_days": tth.avg_days,
+        "candidates_sparkline": list(day_buckets.values()),
+        "needs_attention": {
+            "stuck_candidates": stuck.total_stuck,
+            "pending_scorecards": pending_scorecards,
+            "failed_parses": failed_parses,
+            "pending_erasures": pending_erasures,
+        },
+    }
+
+
 @router.get("/funnel", response_model=FunnelAnalyticsResponse)
 async def analytics_funnel(
     job_id: Optional[UUID] = Query(default=None),

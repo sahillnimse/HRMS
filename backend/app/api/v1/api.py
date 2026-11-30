@@ -10,9 +10,11 @@ from app.api.v1.endpoints import (
     emails,
     interviews,
     jobs,
+    notifications,
     offers,
     privacy,
     resumes,
+    saved_views,
     settings as settings_ep,
     skills,
     talent_pools,
@@ -44,3 +46,5 @@ api_router.include_router(privacy.router, prefix="/privacy", tags=["privacy"])
 api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
 api_router.include_router(talent_pools.router, prefix="/talent-pools", tags=["talent-pools"])
 api_router.include_router(settings_ep.router, prefix="/settings", tags=["settings"])
+api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])
+api_router.include_router(saved_views.router, prefix="/saved-views", tags=["saved-views"])

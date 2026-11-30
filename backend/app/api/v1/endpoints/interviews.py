@@ -76,6 +76,57 @@ async def list_assignable_interviewers(
     ]
 
 
+@interviews_router.get("/conflicts", response_model=dict)
+async def check_interviewer_conflicts(
+    scheduled_at: str = Query(..., description="ISO 8601 datetime"),
+    duration_minutes: int = Query(45, ge=15, le=480),
+    participant_ids: str = Query(..., description="Comma-separated user UUIDs"),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(*WRITE_ROLES)),
+):
+    """Detect scheduling conflicts for selected interviewers in the requested time window."""
+    from datetime import datetime, timedelta, timezone
+    from app.models.workflow import Interview, InterviewParticipant, InterviewStatus
+
+    try:
+        start_dt = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
+        if start_dt.tzinfo is None:
+            start_dt = start_dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid scheduled_at datetime")
+
+    end_dt = start_dt + timedelta(minutes=duration_minutes)
+    uids = [UUID(x.strip()) for x in participant_ids.split(",") if x.strip()]
+    if not uids:
+        return {"has_conflicts": False, "conflicts": []}
+
+    rows = (
+        await db.execute(
+            select(Interview, InterviewParticipant.user_id)
+            .join(InterviewParticipant, InterviewParticipant.interview_id == Interview.id)
+            .where(
+                InterviewParticipant.user_id.in_(uids),
+                Interview.status == InterviewStatus.scheduled.value,
+            )
+        )
+    ).all()
+    conflicts = []
+    for iv, uid in rows:
+        iv_start = iv.scheduled_at
+        iv_end = iv_start + timedelta(minutes=iv.duration_minutes or 45)
+        if iv_start < end_dt and iv_end > start_dt:
+            conflicts.append(
+                {
+                    "interview_id": str(iv.id),
+                    "user_id": str(uid),
+                    "round_name": iv.round_name,
+                    "scheduled_at": iv_start.isoformat(),
+                    "duration_minutes": iv.duration_minutes,
+                }
+            )
+    return {"has_conflicts": len(conflicts) > 0, "conflicts": conflicts}
+
+
 @interviews_router.get("/{interview_id}", response_model=InterviewResponse)
 async def get_interview_endpoint(
     interview_id: UUID,

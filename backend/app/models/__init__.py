@@ -22,6 +22,7 @@ from app.models.pipeline import (
     Job,
     JobStatus,
 )
+from app.models.productivity import Notification, SavedView
 from app.models.settings import (
     AppSetting,
     EmailTemplateVersion,
@@ -65,6 +66,7 @@ __all__ = [
     "Job",
     "JobMatch",
     "JobStatus",
+    "Notification",
     "Offer",
     "OfferStatus",
     "ParseJob",
@@ -73,6 +75,7 @@ __all__ = [
     "RefreshToken",
     "ResumeFile",
     "ResumeFileStatus",
+    "SavedView",
     "Scorecard",
     "ScorecardRecommendation",
     "ScorecardTemplate",

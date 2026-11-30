@@ -163,6 +163,81 @@ async def nl_search_candidates_endpoint(
     )
 
 
+@router.post("/bulk-action", response_model=dict)
+async def bulk_candidate_action(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(*WRITE_ROLES)),
+):
+    """
+    Phase C: Bulk candidate action (`add_to_pool`, `delete`) with per-item error isolation
+    and both a summary audit entry and per-candidate audit entries.
+    """
+    from app.crud.backlog import add_candidate_to_pool
+
+    action = str(payload.get("action") or "").strip().lower()
+    raw_ids = payload.get("candidate_ids") or []
+    if not isinstance(raw_ids, list) or not raw_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="candidate_ids is required")
+    if action not in ("add_to_pool", "delete"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported bulk action (allowed: add_to_pool, delete)",
+        )
+
+    pool_id_raw = payload.get("pool_id")
+    pool_uuid = UUID(str(pool_id_raw)) if action == "add_to_pool" and pool_id_raw else None
+    if action == "add_to_pool" and pool_uuid is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="pool_id is required")
+
+    succeeded: list[str] = []
+    failed: list[dict[str, str]] = []
+    for raw_cid in raw_ids[:200]:
+        try:
+            cid = UUID(str(raw_cid))
+        except Exception:
+            failed.append({"candidate_id": str(raw_cid), "error": "Invalid UUID"})
+            continue
+
+        if action == "add_to_pool":
+            assert pool_uuid is not None
+            ok, err = await add_candidate_to_pool(db, pool_uuid, cid, notes="Bulk add", actor_id=current_user.id)
+            if ok:
+                succeeded.append(str(cid))
+            else:
+                failed.append({"candidate_id": str(cid), "error": err or "failed"})
+        elif action == "delete":
+            deleted = await delete_candidate(db, cid)
+            if deleted:
+                await record_audit(
+                    db,
+                    user_id=current_user.id,
+                    action="delete",
+                    entity="candidate",
+                    entity_id=cid,
+                    metadata={"bulk": True},
+                )
+                succeeded.append(str(cid))
+            else:
+                failed.append({"candidate_id": str(cid), "error": "not_found"})
+
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action=f"bulk_{action}",
+        entity="candidate",
+        entity_id=None,
+        metadata={"requested": len(raw_ids), "succeeded": len(succeeded), "failed": len(failed)},
+    )
+    return {
+        "action": action,
+        "succeeded": len(succeeded),
+        "failed": len(failed),
+        "succeeded_ids": succeeded,
+        "errors": failed,
+    }
+
+
 @router.post("/admin/remap-sections", response_model=SectionRemapResponse)
 async def admin_remap_sections_endpoint(
     dry_run: bool = Query(True, description="Preview changes without modifying the database (default true)"),

@@ -115,6 +115,12 @@ async def orphan_cleanup_loop(
                 await cleanup_orphan_resumes(db, max_age_hours=max_age_hours)
                 if settings.RETENTION_DAYS > 0:
                     await purge_expired_candidates(db, retention_days=settings.RETENTION_DAYS)
+                try:
+                    from app.api.v1.endpoints.notifications import generate_scheduled_notifications
+
+                    await generate_scheduled_notifications(db)
+                except Exception:
+                    logger.warning("Scheduled notification sweep failed", exc_info=True)
         except asyncio.CancelledError:
             raise
         except Exception:
