@@ -92,11 +92,11 @@ export default function JobDetailPage() {
   const { data: settingsRegistry } = useQuery({
     queryKey: ['settings', 'registry'],
     queryFn: async () =>
-      (await api.get<{ settings: Array<{ key: string; value: unknown }> }>('/settings/registry')).data,
+      (await api.get<{ items: Array<{ key: string; value: unknown }> }>('/settings/registry')).data,
   })
 
   const autoEmailStages = useMemo(() => {
-    const list = settingsRegistry?.settings ?? []
+    const list = settingsRegistry?.items ?? []
     return list
       .filter((s) => s.key.startsWith('auto_email_stage_') && s.value === true)
       .map((s) => s.key.replace('auto_email_stage_', ''))

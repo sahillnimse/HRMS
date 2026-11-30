@@ -9,6 +9,8 @@
 // @ts-expect-error Optional dev dependency: install `@playwright/test` when running E2E locally or in CI.
 import { test, expect } from '@playwright/test'
 
+declare const process: { env: Record<string, string | undefined> }
+
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:5173'
 const EMAIL = process.env.E2E_EMAIL || 'admin@company.com'
 const PASSWORD = process.env.E2E_PASSWORD || 'AdminPass123!'
