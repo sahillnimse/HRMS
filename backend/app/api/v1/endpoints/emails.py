@@ -1,9 +1,10 @@
-"""Phase 5.3 endpoints: Email templates (admin edits) and preview/send notifications (admin/recruiter)."""
+"""Phase 5.3 + Phase B1 endpoints: Email templates (with version history/restore) and preview/send."""
 
 from typing import List
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +17,10 @@ from app.crud.workflow import (
     send_candidate_email,
     update_email_template,
 )
+from app.models.settings import EmailTemplateVersion
 from app.models.user import User, UserRole
+from app.models.workflow import EmailTemplate
+from app.schemas.settings import EmailTemplateVersionResponse
 from app.schemas.workflow import (
     EmailLogResponse,
     EmailPreviewRequest,
@@ -26,12 +30,36 @@ from app.schemas.workflow import (
     EmailTemplateResponse,
     EmailTemplateUpdate,
 )
+from app.services.audit import record_audit
 
 email_templates_router = APIRouter()
 emails_router = APIRouter()
 
 READ_ROLES = (UserRole.admin, UserRole.recruiter, UserRole.viewer)
 WRITE_ROLES = (UserRole.admin, UserRole.recruiter)
+
+
+async def _snapshot_template_version(
+    db: AsyncSession, template: EmailTemplate, *, edited_by: UUID
+) -> EmailTemplateVersion:
+    max_ver = (
+        await db.execute(
+            select(func.coalesce(func.max(EmailTemplateVersion.version), 0)).where(
+                EmailTemplateVersion.template_id == template.id
+            )
+        )
+    ).scalar_one()
+    snap = EmailTemplateVersion(
+        template_id=template.id,
+        version=int(max_ver) + 1,
+        subject=template.subject,
+        body=template.body,
+        edited_by=edited_by,
+    )
+    db.add(snap)
+    await db.commit()
+    await db.refresh(snap)
+    return snap
 
 
 @email_templates_router.get("/", response_model=List[EmailTemplateResponse])
@@ -50,16 +78,30 @@ async def list_email_templates_endpoint(
 async def create_email_template_endpoint(
     payload: EmailTemplateCreate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_role(UserRole.admin)),
+    current_user: User = Depends(require_role(UserRole.admin)),
 ):
     try:
-        return await create_email_template(db, payload)
+        created = await create_email_template(db, payload)
     except IntegrityError:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="An email template with that key already exists",
         )
+    tpl_row = (
+        await db.execute(select(EmailTemplate).where(EmailTemplate.id == created.id))
+    ).scalar_one_or_none()
+    if tpl_row:
+        await _snapshot_template_version(db, tpl_row, edited_by=current_user.id)
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="create",
+        entity="email_template",
+        entity_id=created.id,
+        metadata={"key": created.key},
+    )
+    return created
 
 
 @email_templates_router.put("/{template_id}", response_model=EmailTemplateResponse)
@@ -67,11 +109,105 @@ async def update_email_template_endpoint(
     template_id: UUID,
     payload: EmailTemplateUpdate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_role(UserRole.admin)),
+    current_user: User = Depends(require_role(UserRole.admin)),
 ):
+    # Save previous version snapshot if none exists yet so history is never lost
+    before_row = (
+        await db.execute(select(EmailTemplate).where(EmailTemplate.id == template_id))
+    ).scalar_one_or_none()
+    if before_row:
+        existing_cnt = (
+            await db.execute(
+                select(func.count())
+                .select_from(EmailTemplateVersion)
+                .where(EmailTemplateVersion.template_id == template_id)
+            )
+        ).scalar_one()
+        if existing_cnt == 0:
+            await _snapshot_template_version(db, before_row, edited_by=current_user.id)
+
     updated = await update_email_template(db, template_id, payload)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Email template not found")
+
+    after_row = (
+        await db.execute(select(EmailTemplate).where(EmailTemplate.id == template_id))
+    ).scalar_one_or_none()
+    if after_row:
+        await _snapshot_template_version(db, after_row, edited_by=current_user.id)
+
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="update",
+        entity="email_template",
+        entity_id=template_id,
+        metadata={"key": updated.key},
+    )
+    return updated
+
+
+@email_templates_router.get(
+    "/{template_id}/versions", response_model=List[EmailTemplateVersionResponse]
+)
+async def list_email_template_versions_endpoint(
+    template_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.admin, UserRole.recruiter)),
+):
+    rows = (
+        await db.execute(
+            select(EmailTemplateVersion)
+            .where(EmailTemplateVersion.template_id == template_id)
+            .order_by(EmailTemplateVersion.version.desc())
+            .limit(30)
+        )
+    ).scalars().all()
+    return [EmailTemplateVersionResponse.model_validate(r) for r in rows]
+
+
+@email_templates_router.post(
+    "/{template_id}/restore/{version_id}", response_model=EmailTemplateResponse
+)
+async def restore_email_template_version_endpoint(
+    template_id: UUID,
+    version_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.admin)),
+):
+    snap = (
+        await db.execute(
+            select(EmailTemplateVersion).where(
+                EmailTemplateVersion.id == version_id,
+                EmailTemplateVersion.template_id == template_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not snap:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template version not found")
+
+    updated = await update_email_template(
+        db,
+        template_id,
+        EmailTemplateUpdate(subject=snap.subject, body=snap.body),
+    )
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Email template not found")
+
+    after_row = (
+        await db.execute(select(EmailTemplate).where(EmailTemplate.id == template_id))
+    ).scalar_one_or_none()
+    if after_row:
+        await _snapshot_template_version(db, after_row, edited_by=current_user.id)
+
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="restore",
+        entity="email_template",
+        entity_id=template_id,
+        metadata={"restored_version": snap.version},
+    )
     return updated
 
 
@@ -79,11 +215,19 @@ async def update_email_template_endpoint(
 async def delete_email_template_endpoint(
     template_id: UUID,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_role(UserRole.admin)),
+    current_user: User = Depends(require_role(UserRole.admin)),
 ):
     ok = await delete_email_template(db, template_id)
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Email template not found")
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="delete",
+        entity="email_template",
+        entity_id=template_id,
+        metadata={},
+    )
     return None
 
 

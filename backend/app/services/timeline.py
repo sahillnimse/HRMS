@@ -13,6 +13,7 @@ import re
 from typing import Any, List, Optional, Sequence, Tuple
 
 from app.core.config import settings
+from app.services.app_settings import get_effective_setting
 from app.schemas.clarity import (
     TenureStats,
     TimelineEducation,
@@ -58,10 +59,10 @@ def _is_present_token(raw_end: Optional[str]) -> bool:
 def _estimate_degree_duration_months(degree: str) -> int:
     deg = (degree or "").strip()
     if _MASTERS_RE.search(deg):
-        return max(6, int(settings.EDU_DURATION_MASTERS_MONTHS))
+        return max(6, int(get_effective_setting("edu_duration_masters_months")))
     if _DIPLOMA_RE.search(deg):
-        return max(6, int(settings.EDU_DURATION_DIPLOMA_MONTHS))
-    return max(6, int(settings.EDU_DURATION_BACHELORS_MONTHS))
+        return max(6, int(get_effective_setting("edu_duration_diploma_months")))
+    return max(6, int(get_effective_setting("edu_duration_bachelors_months")))
 
 
 def _merge_intervals(intervals: List[Tuple[int, int]]) -> List[Tuple[int, int]]:
@@ -257,12 +258,12 @@ def build_career_timeline(
     five_years_ago = max_month - 60
 
     gap_thresh = (
-        settings.TIMELINE_GAP_THRESHOLD_MONTHS
+        int(get_effective_setting("timeline_gap_threshold_months"))
         if gap_threshold_months is None
         else max(1, int(gap_threshold_months))
     )
     short_thresh = (
-        settings.SHORT_STINT_MAX_MONTHS
+        int(get_effective_setting("short_stint_max_months"))
         if short_stint_max_months is None
         else max(1, int(short_stint_max_months))
     )
@@ -403,7 +404,7 @@ def build_career_timeline(
     total_years = compute_years_experience(
         work_experience,
         today=ref,
-        include_internships=settings.COUNT_INTERNSHIPS_IN_EXPERIENCE,
+        include_internships=bool(get_effective_setting("count_internships_in_experience")),
     )
     total_months = int(round(total_years * 12))
 

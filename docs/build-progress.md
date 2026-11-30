@@ -28,13 +28,13 @@ Tracks implementation status across the multi-phase upgrade round (premium Light
 ---
 
 ## Phase B — Settings, Account & Admin (`feature/ui-phase-b`)
-- [ ] **B0:** `app_settings` table (migration `0012`), typed registry (`app/services/app_settings.py`), cached reads, `GET /settings/registry`, `PUT /settings/{key}`, `POST /settings/{key}/preview`, `POST /settings/{key}/reset`, `settings_version` in brief/derived caches
-- [ ] **B1:** `/settings` hub (Hiring checks, Pipeline & emails, Scorecards, Skills & aliases + unmapped queue, Privacy & retention, Integrations health, Notification defaults)
-- [ ] **B2:** `/account` (name, password change revoking other sessions, active sessions list/revoke, notification preferences, appearance)
-- [ ] **B3:** `/team` (admin user lifecycle, last-admin/self-demotion guard, token revocation on role change/deactivate, upcoming interview reassignment prompt)
-- [ ] **B4:** `/audit` (admin read-only audit log explorer, filters, pagination, audited CSV export, deep links)
-- [ ] **B5:** Trim `/privacy` to privacy ops only; redirects from old links; remap tool diff preview & summary
-- [ ] **B6:** Forgot / reset password flow on `/login` (single-use 30m token, rate-limited, identical response for unknown emails, audited)
+- [x] **B0:** `app_settings` table (migration `0012_phase_b_settings_auth`), typed registry (`app/services/app_settings.py`), cached reads, `GET /settings/registry`, `PUT /settings/{key}`, `POST /settings/{key}/preview`, `POST /settings/{key}/reset`, `settings_version` in brief/derived caches
+- [x] **B1:** `/settings` hub (Hiring checks, Pipeline & emails + template versions/restore, Scorecards, Skills & aliases + CSV import + unmapped queue, Privacy & retention + remap, Integrations health + test email, Notification defaults)
+- [x] **B2:** `/account` (name, password change revoking other sessions, active sessions list/revoke, notification preferences, appearance)
+- [x] **B3:** `/team` (admin user lifecycle, last-admin/self-demotion guard, token revocation on role change/deactivate, upcoming interview reassignment alert, admin reset link)
+- [x] **B4:** `/audit` (admin read-only audit log explorer, filters, pagination, audited CSV export, deep links)
+- [x] **B5:** Trim `/privacy` to privacy ops only; quick links to `/team`, `/audit`, `/settings`; remap moved to Settings
+- [x] **B6:** Forgot / reset password flow on `/login` (single-use 30m token, rate-limited, identical response for unknown emails, audited)
 
 ---
 

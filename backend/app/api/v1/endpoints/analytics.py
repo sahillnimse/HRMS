@@ -34,6 +34,7 @@ from app.services.analytics import (
     get_time_in_stage_analytics,
     get_time_to_hire_analytics,
 )
+from app.services.app_settings import ensure_settings_loaded, get_effective_setting
 
 router = APIRouter()
 
@@ -105,15 +106,13 @@ async def analytics_stuck(
     db: AsyncSession = Depends(get_db),
     _current_user: User = Depends(require_role(*READ_ROLES)),
 ):
-    overrides: Dict[str, int] = {}
-    if applied_days is not None:
-        overrides["applied"] = applied_days
-    if screened_days is not None:
-        overrides["screened"] = screened_days
-    if interview_days is not None:
-        overrides["interview"] = interview_days
-    if offer_days is not None:
-        overrides["offer"] = offer_days
+    await ensure_settings_loaded(db)
+    overrides: Dict[str, int] = {
+        "applied": applied_days if applied_days is not None else int(get_effective_setting("stuck_applied_days")),
+        "screened": screened_days if screened_days is not None else int(get_effective_setting("stuck_screened_days")),
+        "interview": interview_days if interview_days is not None else int(get_effective_setting("stuck_interview_days")),
+        "offer": offer_days if offer_days is not None else int(get_effective_setting("stuck_offer_days")),
+    }
 
     return await get_stuck_applications(
         db,

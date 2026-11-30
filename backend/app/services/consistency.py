@@ -13,6 +13,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence, Set
 
 from app.core.config import settings
+from app.services.app_settings import get_effective_setting
 from app.schemas.clarity import (
     ConsistencyCheckItem,
     SkillEvidenceItem,
@@ -322,6 +323,7 @@ def run_consistency_checks(
         )
 
     # 4. Repeated short stints (ONLY core full_time/part_time/unknown completed roles < threshold)
+    short_stint_max = int(get_effective_setting("short_stint_max_months"))
     if tenure_stats.short_stints_count >= 2:
         short_roles = [
             f"{r.job_title} at {r.company} ({r.duration_months}m)"
@@ -330,7 +332,7 @@ def run_consistency_checks(
             and not r.is_current
             and not r.has_invalid_dates
             and r.duration_months is not None
-            and r.duration_months < settings.SHORT_STINT_MAX_MONTHS
+            and r.duration_months < short_stint_max
         ]
         items.append(
             ConsistencyCheckItem(
@@ -338,19 +340,19 @@ def run_consistency_checks(
                 severity="info",
                 message=(
                     f"{tenure_stats.short_stints_count} completed roles lasted under "
-                    f"{settings.SHORT_STINT_MAX_MONTHS} months—worth clarifying role scope, "
+                    f"{short_stint_max} months—worth clarifying role scope, "
                     "contract engagements, or team changes."
                 ),
                 evidence={
                     "short_stints_count": tenure_stats.short_stints_count,
-                    "threshold_months": settings.SHORT_STINT_MAX_MONTHS,
+                    "threshold_months": short_stint_max,
                     "roles": short_roles[:4],
                 },
             )
         )
 
     # 5. Stated vs computed years of experience mismatch (like-for-like comparison)
-    mismatch_thresh = float(settings.EXPERIENCE_MISMATCH_YEARS_THRESHOLD)
+    mismatch_thresh = float(get_effective_setting("experience_mismatch_years_threshold"))
     computed_total = tenure_stats.total_years
     computed_ft = tenure_stats.full_time_years
     has_internships = tenure_stats.internship_months > 0

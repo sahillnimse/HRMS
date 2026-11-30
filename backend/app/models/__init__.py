@@ -22,6 +22,11 @@ from app.models.pipeline import (
     Job,
     JobStatus,
 )
+from app.models.settings import (
+    AppSetting,
+    EmailTemplateVersion,
+    PasswordResetToken,
+)
 from app.models.user import RefreshToken, User, UserRole
 from app.models.workflow import (
     EmailLog,
@@ -39,6 +44,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "AppSetting",
     "Application",
     "ApplicationEvent",
     "ApplicationStage",
@@ -49,6 +55,7 @@ __all__ = [
     "EmailLog",
     "EmailStatus",
     "EmailTemplate",
+    "EmailTemplateVersion",
     "ErasureRequest",
     "InboundEmailLog",
     "Interview",
@@ -62,6 +69,7 @@ __all__ = [
     "OfferStatus",
     "ParseJob",
     "ParseJobStatus",
+    "PasswordResetToken",
     "RefreshToken",
     "ResumeFile",
     "ResumeFileStatus",

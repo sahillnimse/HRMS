@@ -31,6 +31,7 @@ class User(Base):
         default=UserRole.recruiter,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     preferences: Mapped[dict[str, Any]] = mapped_column(
         JSONB,
         nullable=False,

@@ -611,9 +611,14 @@ async def get_candidate_timeline_endpoint(
     if not candidate:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate not found")
 
-    from app.core.config import settings as app_settings
+    from app.services.app_settings import ensure_settings_loaded, get_effective_setting
 
-    effective_gap = gap_months if gap_months is not None else app_settings.TIMELINE_GAP_THRESHOLD_MONTHS
+    await ensure_settings_loaded(db)
+    effective_gap = (
+        gap_months
+        if gap_months is not None
+        else int(get_effective_setting("timeline_gap_threshold_months"))
+    )
     roles, gaps, overlaps, stats = build_career_timeline(
         candidate.work_experience or [],
         education=candidate.education or [],

@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     offers,
     privacy,
     resumes,
+    settings as settings_ep,
     skills,
     talent_pools,
 )
@@ -42,3 +43,4 @@ api_router.include_router(audit.router, prefix="/audit-logs", tags=["audit-logs"
 api_router.include_router(privacy.router, prefix="/privacy", tags=["privacy"])
 api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
 api_router.include_router(talent_pools.router, prefix="/talent-pools", tags=["talent-pools"])
+api_router.include_router(settings_ep.router, prefix="/settings", tags=["settings"])

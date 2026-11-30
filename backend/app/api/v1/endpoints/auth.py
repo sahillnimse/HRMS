@@ -1,15 +1,24 @@
-"""Authentication, refresh token rotation/revocation, and admin user management endpoints."""
+"""Authentication, refresh token rotation/revocation, account self-service, admin team management, and password reset."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 from typing import List
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db, require_role
 from app.core.config import settings
 from app.core.rate_limit import login_rate_limiter
-from app.core.security import create_access_token
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    hash_refresh_token,
+    verify_password,
+)
 from app.crud.user import (
     authenticate_user,
     create_user,
@@ -21,17 +30,32 @@ from app.crud.user import (
     revoke_all_user_refresh_tokens,
     revoke_refresh_token,
 )
-from app.models.user import User, UserRole
+from app.models.settings import PasswordResetToken
+from app.models.user import RefreshToken, User, UserRole
+from app.models.workflow import Interview, InterviewParticipant, InterviewStatus
 from app.schemas.auth import (
+    ActiveSessionResponse,
+    ForgotPasswordRequest,
     LoginRequest,
+    PasswordChangeRequest,
+    ResetPasswordRequest,
     TokenResponse,
+    UserAdminUpdate,
+    UserAdminUpdateResponse,
     UserCreate,
     UserPreferencesUpdate,
     UserResponse,
+    UserSelfUpdate,
 )
 from app.services.audit import record_audit
+from app.services.email_sender import email_sender
 
 router = APIRouter()
+
+RESET_TOKEN_EXPIRE_MINUTES = 30
+IDENTICAL_FORGOT_MESSAGE = (
+    "If an active account exists for that email address, a password reset link has been sent."
+)
 
 
 def _client_ip(request: Request) -> str:
@@ -62,6 +86,36 @@ def _clear_refresh_cookie(response: Response) -> None:
         samesite=settings.REFRESH_COOKIE_SAMESITE,
         path="/api/v1/auth",
     )
+
+
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+async def _create_and_send_reset_link(db: AsyncSession, user: User) -> str:
+    """Create a 30-min single-use hashed reset token and send it via EmailSender."""
+    raw = secrets.token_urlsafe(36)
+    token_row = PasswordResetToken(
+        user_id=user.id,
+        token_hash=_hash_reset_token(raw),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES),
+    )
+    db.add(token_row)
+    await db.commit()
+
+    base = (settings.FRONTEND_URL or "http://localhost:5173").rstrip("/")
+    reset_url = f"{base}/login?reset_token={raw}"
+    await email_sender.send_email(
+        to_email=user.email,
+        subject="[HRMS AI] Password Reset Link",
+        body=(
+            f"Hi {user.full_name or user.email},\n\n"
+            f"Use the single-use link below to reset your HRMS AI password (valid for {RESET_TOKEN_EXPIRE_MINUTES} minutes):\n\n"
+            f"{reset_url}\n\n"
+            "If you did not request this, you can safely ignore this email."
+        ),
+    )
+    return raw
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -102,6 +156,11 @@ async def login(
         )
 
     login_rate_limiter.record_success(ip, email)
+
+    user.last_login_at = datetime.now(timezone.utc)
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
 
     access_token = create_access_token({"sub": str(user.id), "role": user.role.value})
     raw_refresh = await issue_refresh_token(
@@ -216,10 +275,227 @@ async def logout_all(
     return None
 
 
+# ---------------------------------------------------------------------------
+# Phase B6 — Forgot / Reset Password (Public, rate-limited, single-use 30m)
+# ---------------------------------------------------------------------------
+
+
+@router.post("/forgot-password", response_model=dict)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Issue a single-use 30m password-reset token with identical response for unknown emails."""
+    ip = _client_ip(request)
+    email = str(payload.email).strip().lower()
+    rate_key = f"pwdreset:{email}"
+
+    retry_after = login_rate_limiter.check_blocked(ip, rate_key)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password reset requests. Please try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    login_rate_limiter.record_failure(ip, rate_key)
+
+    user = await get_user_by_email(db, email)
+    if user and user.is_active:
+        await _create_and_send_reset_link(db, user)
+        await record_audit(
+            db,
+            user_id=user.id,
+            action="password_reset_requested",
+            entity="user",
+            entity_id=user.id,
+            metadata={"channel": "self_service"},
+        )
+
+    return {"message": IDENTICAL_FORGOT_MESSAGE}
+
+
+@router.post("/reset-password", response_model=dict)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Consume a single-use password reset token, update password, and revoke all sessions."""
+    token_hash = _hash_reset_token(payload.token.strip())
+    row = (
+        await db.execute(
+            select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+        )
+    ).scalar_one_or_none()
+
+    now = datetime.now(timezone.utc)
+    if not row or row.used_at is not None or row.expires_at <= now:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password reset link is invalid or has expired.",
+        )
+
+    user = await get_user_by_id(db, row.user_id)
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account is no longer active.",
+        )
+
+    user.password_hash = hash_password(payload.new_password)
+    row.used_at = now
+    db.add(user)
+    db.add(row)
+    await db.commit()
+    await revoke_all_user_refresh_tokens(db, user.id)
+
+    await record_audit(
+        db,
+        user_id=user.id,
+        action="password_reset_completed",
+        entity="user",
+        entity_id=user.id,
+        metadata={"sessions_revoked": True},
+    )
+    return {"message": "Password updated successfully. Please sign in with your new password."}
+
+
+# ---------------------------------------------------------------------------
+# Phase B2 — Authenticated Account Self-Service (`/me`, password, sessions)
+# ---------------------------------------------------------------------------
+
+
 @router.get("/me", response_model=UserResponse)
 async def me(current_user: User = Depends(get_current_user)):
     """Return the currently authenticated user's profile."""
     return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+async def update_my_profile(
+    payload: UserSelfUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update the authenticated user's display name."""
+    before_name = current_user.full_name
+    current_user.full_name = payload.full_name.strip()
+    db.add(current_user)
+    await db.commit()
+    await db.refresh(current_user)
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="update",
+        entity="user",
+        entity_id=current_user.id,
+        metadata={"before_name": before_name, "after_name": current_user.full_name},
+    )
+    return current_user
+
+
+@router.post("/me/change-password", response_model=dict)
+async def change_my_password(
+    payload: PasswordChangeRequest,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Change own password (verifies current password and revokes all other active sessions)."""
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    current_user.password_hash = hash_password(payload.new_password)
+    db.add(current_user)
+    await db.commit()
+
+    # Revoke all previous sessions and issue a fresh cookie for this current session
+    await revoke_all_user_refresh_tokens(db, current_user.id)
+    new_refresh = await issue_refresh_token(
+        db,
+        user_id=current_user.id,
+        ip_address=_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+    _set_refresh_cookie(response, new_refresh)
+
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="change_password",
+        entity="user",
+        entity_id=current_user.id,
+        metadata={"other_sessions_revoked": True},
+    )
+    return {"message": "Password changed. All other active sessions have been signed out."}
+
+
+@router.get("/me/sessions", response_model=List[ActiveSessionResponse])
+async def list_my_sessions(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List active refresh sessions for the authenticated user."""
+    now = datetime.now(timezone.utc)
+    raw_cookie = request.cookies.get(settings.REFRESH_COOKIE_NAME)
+    current_hash = hash_refresh_token(raw_cookie) if raw_cookie else None
+
+    rows = (
+        await db.execute(
+            select(RefreshToken)
+            .where(
+                RefreshToken.user_id == current_user.id,
+                RefreshToken.revoked_at.is_(None),
+                RefreshToken.expires_at > now,
+            )
+            .order_by(RefreshToken.created_at.desc())
+        )
+    ).scalars().all()
+    return [
+        ActiveSessionResponse(
+            id=r.id,
+            ip_address=r.ip_address,
+            user_agent=r.user_agent,
+            created_at=r.created_at,
+            expires_at=r.expires_at,
+            is_current=bool(current_hash and r.token_hash == current_hash),
+        )
+        for r in rows
+    ]
+
+
+@router.delete("/me/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_my_session(
+    session_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Revoke one specific refresh session belonging to the authenticated user."""
+    row = (
+        await db.execute(
+            select(RefreshToken).where(
+                RefreshToken.id == session_id,
+                RefreshToken.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    await revoke_refresh_token(db, row)
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="revoke_session",
+        entity="refresh_token",
+        entity_id=session_id,
+        metadata={},
+    )
+    return None
 
 
 @router.patch("/me/preferences", response_model=UserResponse)
@@ -251,6 +527,11 @@ async def update_my_preferences(
     return current_user
 
 
+# ---------------------------------------------------------------------------
+# Phase B3 — Admin Team Management (`/users`)
+# ---------------------------------------------------------------------------
+
+
 @router.post(
     "/users",
     response_model=UserResponse,
@@ -259,7 +540,7 @@ async def update_my_preferences(
 async def create_user_endpoint(
     user_in: UserCreate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_role(UserRole.admin)),
+    current_user: User = Depends(require_role(UserRole.admin)),
 ):
     """Admin-only: create a new user account."""
     existing = await get_user_by_email(db, user_in.email)
@@ -268,7 +549,7 @@ async def create_user_endpoint(
             status_code=status.HTTP_409_CONFLICT,
             detail="A user with this email already exists",
         )
-    return await create_user(
+    created = await create_user(
         db,
         email=user_in.email,
         password=user_in.password,
@@ -276,6 +557,15 @@ async def create_user_endpoint(
         role=user_in.role,
         is_active=user_in.is_active,
     )
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="create",
+        entity="user",
+        entity_id=created.id,
+        metadata={"role": created.role.value, "is_active": created.is_active},
+    )
+    return created
 
 
 @router.get("/users", response_model=List[UserResponse])
@@ -285,3 +575,144 @@ async def list_users_endpoint(
 ):
     """Admin-only: list all users."""
     return await list_users(db)
+
+
+@router.patch("/users/{user_id}", response_model=UserAdminUpdateResponse)
+async def admin_update_user_endpoint(
+    user_id: UUID,
+    payload: UserAdminUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.admin)),
+):
+    """
+    Admin-only: edit user's name, role, or active status.
+    - Blocks self-demotion and self-deactivation.
+    - Protects the last active admin in the workspace.
+    - Immediately revokes refresh tokens when role changes or user is deactivated (R7).
+    - Reports upcoming scheduled interviews count so admin can reassign them.
+    """
+    target = await get_user_by_id(db, user_id)
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    next_role = payload.role if payload.role is not None else target.role
+    next_active = payload.is_active if payload.is_active is not None else target.is_active
+
+    # Guard against self-demotion or self-deactivation
+    if target.id == current_user.id:
+        if next_role != UserRole.admin:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot demote your own admin account.",
+            )
+        if not next_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot deactivate your own admin account.",
+            )
+
+    # Guard against losing the last active admin
+    if target.role == UserRole.admin and target.is_active:
+        if next_role != UserRole.admin or not next_active:
+            active_admin_count = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(User)
+                    .where(User.role == UserRole.admin, User.is_active.is_(True))
+                )
+            ).scalar_one()
+            if active_admin_count <= 1:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Cannot remove or deactivate the last active admin account.",
+                )
+
+    before_summary = {
+        "full_name": target.full_name,
+        "role": target.role.value,
+        "is_active": target.is_active,
+    }
+    role_changed = next_role != target.role
+    deactivated = target.is_active and not next_active
+
+    if payload.full_name is not None:
+        target.full_name = payload.full_name.strip()
+    target.role = next_role
+    target.is_active = next_active
+    db.add(target)
+    await db.commit()
+    await db.refresh(target)
+
+    tokens_revoked = False
+    if role_changed or deactivated:
+        await revoke_all_user_refresh_tokens(db, target.id)
+        tokens_revoked = True
+
+    upcoming_count = 0
+    if deactivated:
+        now = datetime.now(timezone.utc)
+        upcoming_count = int(
+            (
+                await db.execute(
+                    select(func.count(func.distinct(Interview.id)))
+                    .select_from(Interview)
+                    .join(InterviewParticipant, InterviewParticipant.interview_id == Interview.id)
+                    .where(
+                        InterviewParticipant.user_id == target.id,
+                        Interview.status == InterviewStatus.scheduled.value,
+                        Interview.scheduled_at >= now,
+                    )
+                )
+            ).scalar_one()
+        )
+
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="update",
+        entity="user",
+        entity_id=target.id,
+        metadata={
+            "before": before_summary,
+            "after": {
+                "full_name": target.full_name,
+                "role": target.role.value,
+                "is_active": target.is_active,
+            },
+            "tokens_revoked": tokens_revoked,
+        },
+    )
+
+    return UserAdminUpdateResponse(
+        user=UserResponse.model_validate(target),
+        tokens_revoked=tokens_revoked,
+        upcoming_interviews_count=upcoming_count,
+    )
+
+
+@router.post("/users/{user_id}/reset-link", response_model=dict)
+async def admin_send_reset_link(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.admin)),
+):
+    """Admin-only: generate and send a 30-minute single-use password reset link to a user."""
+    target = await get_user_by_id(db, user_id)
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if not target.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot send reset link to an inactive user.",
+        )
+
+    await _create_and_send_reset_link(db, target)
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="admin_password_reset_sent",
+        entity="user",
+        entity_id=target.id,
+        metadata={},
+    )
+    return {"message": f"Password reset link sent to {target.email}."}

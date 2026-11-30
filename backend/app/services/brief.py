@@ -30,6 +30,7 @@ from app.core.config import settings
 from app.models.candidate import Candidate
 from app.models.clarity import CandidateBrief
 from app.schemas.clarity import CandidateBriefResponse, ConsistencyCheckItem
+from app.services.app_settings import ensure_settings_loaded, get_hiring_checks_settings_version
 from app.services.audit import _mask_tokens_in_text, _redact_ctc_text
 from app.services.consistency import run_consistency_checks
 from app.services.gemini_parser import OPENROUTER_URL, _extract_json_object
@@ -77,6 +78,7 @@ def compute_candidate_source_hash(candidate: Candidate) -> str:
     ]
     payload = {
         "checks_version": BRIEF_CHECKS_VERSION,
+        "settings_version": get_hiring_checks_settings_version(),
         "primary_domain": candidate.primary_domain or "",
         "years_experience": float(candidate.years_experience or 0.0),
         "profile_summary": candidate.profile_summary or "",
@@ -369,6 +371,7 @@ async def get_or_generate_candidate_brief(
     Fetch cached CandidateBrief or generate lazily when missing, stale (`source_hash` changed),
     or explicitly regenerated.
     """
+    await ensure_settings_loaded(db)
     source_hash = compute_candidate_source_hash(candidate)
 
     existing = (
