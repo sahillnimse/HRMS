@@ -50,13 +50,13 @@ Tracks implementation status across the multi-phase upgrade round (premium Light
 ---
 
 ## Phase D — Growth Modules (`feature/ui-phase-d`)
-- [ ] **D1:** Public `/careers` page (`is_public` jobs, apply form, honeypot, rate limit, magic-byte validation, DPDP consent capture)
-- [ ] **D2:** JD writer/improver + inclusive-language check (`ENABLE_JD_WRITER`, last 5 drafts)
-- [ ] **D3:** Requisitions workflow (request, approve/reject with note, auto-create draft Job)
-- [ ] **D4:** Source & referral tracking (`referrer_name`, settings-managed source options)
-- [ ] **D5:** Offer letter PDF templates & immutable snapshots (`reportlab`, CTC RBAC, audited downloads)
-- [ ] **D6:** Optional Google Calendar provider behind `CalendarProvider` (encrypted tokens, or documented skip if no OAuth creds)
-- [ ] **D7:** TOTP 2FA (QR, recovery codes, admin enforcement/reset) & optional OIDC SSO
+- [x] **D1:** Public `/careers` page (`jobs.is_public`, `GET /public/careers/jobs`, `POST /public/careers/jobs/{id}/apply` with honeypot, IP rate limit, PDF/DOCX magic-byte validation, DPDP consent notice version capture, recruiter notifications; gated by `ENABLE_PUBLIC_CAREERS` or `careers_page_enabled`)
+- [x] **D2:** JD writer/improver + deterministic inclusive-language checker (`POST /jd-writer/generate`, `/check-inclusive`, `/drafts` capped at last 5 per user; wired in `JobsPage` modal; gated by `ENABLE_JD_WRITER`)
+- [x] **D3:** Requisitions approval workflow (`requisitions` table, `/requisitions` page, admin approve/reject with note -> auto-creates draft Job & notifies requester; gated by `ENABLE_REQUISITIONS`)
+- [x] **D4:** Source & referral tracking (`candidates.referrer_name`, `candidates.consent_notice_version`, settings-managed `source_options`)
+- [x] **D5:** Offer letter templates & immutable PDF snapshots (`offer_letter_templates`, `offer_letters`, `reportlab` PDF streaming, viewer 403 CTC protection, audited downloads, Rule R6 immutable history; gated by `ENABLE_OFFER_LETTERS`)
+- [x] **D6:** Calendar sync — ICS remains default (`CALENDAR_PROVIDER=ics`); Google Calendar OAuth sync skipped cleanly and documented in `README.md` (no Google OAuth client credentials configured in this workspace)
+- [x] **D7:** Pure-Python RFC 6238 TOTP 2FA (`POST /auth/2fa/setup`, `/verify-enable`, `/disable`, `/users/{id}/reset-2fa`, 8 single-use hashed recovery codes, `2FA_REQUIRED` login flow, Account & Login UI; gated by `ENABLE_TOTP_2FA` / `REQUIRE_ADMIN_2FA`) & non-secret OIDC SSO config status (`GET /auth/oidc/config`)
 
 ---
 

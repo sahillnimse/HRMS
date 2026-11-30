@@ -8,6 +8,7 @@ import {
   Briefcase,
   Calendar,
   ChevronLeft,
+  ClipboardCheck,
   Eye,
   EyeOff,
   Keyboard,
@@ -62,6 +63,12 @@ const NAV: NavEntry[] = [
     label: 'Jobs',
     icon: Briefcase,
     match: (p) => p.startsWith('/jobs'),
+  },
+  {
+    to: '/requisitions',
+    label: 'Requisitions',
+    icon: ClipboardCheck,
+    match: (p) => p.startsWith('/requisitions'),
   },
   {
     to: '/pools',

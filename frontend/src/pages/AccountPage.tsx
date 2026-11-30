@@ -39,6 +39,63 @@ export default function AccountPage() {
   )
   const [savingNotifs, setSavingNotifs] = useState(false)
 
+  // Phase D7: TOTP 2FA state
+  const [totpSetup, setTotpSetup] = useState<{
+    secret: string
+    otpauth_uri: string
+    recovery_codes: string[]
+  } | null>(null)
+  const [totpVerifyCode, setTotpVerifyCode] = useState('')
+  const [disable2faPwd, setDisable2faPwd] = useState('')
+  const [busy2fa, setBusy2fa] = useState(false)
+
+  const handleStart2fa = async () => {
+    setBusy2fa(true)
+    try {
+      const res = await api.post<{ secret: string; otpauth_uri: string; recovery_codes: string[] }>(
+        '/auth/2fa/setup',
+      )
+      setTotpSetup(res.data)
+    } catch (err) {
+      addToast(getErrorMessage(err, '2FA setup unavailable (ENABLE_TOTP_2FA may be disabled)'), 'error')
+    } finally {
+      setBusy2fa(false)
+    }
+  }
+
+  const handleEnable2fa = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!totpVerifyCode.trim()) return
+    setBusy2fa(true)
+    try {
+      await api.post('/auth/2fa/verify-enable', { code: totpVerifyCode.trim() })
+      if (user) updateUserLocal({ ...user, totp_enabled: true })
+      setTotpSetup(null)
+      setTotpVerifyCode('')
+      addToast('Two-factor authentication enabled.', 'success')
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Invalid 6-digit code'), 'error')
+    } finally {
+      setBusy2fa(false)
+    }
+  }
+
+  const handleDisable2fa = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!disable2faPwd) return
+    setBusy2fa(true)
+    try {
+      await api.post('/auth/2fa/disable', { password: disable2faPwd })
+      if (user) updateUserLocal({ ...user, totp_enabled: false })
+      setDisable2faPwd('')
+      addToast('Two-factor authentication disabled.', 'info')
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Could not disable 2FA'), 'error')
+    } finally {
+      setBusy2fa(false)
+    }
+  }
+
   const sessionsQuery = useQuery({
     queryKey: ['auth', 'sessions'],
     queryFn: async () => (await api.get<ActiveSessionItem[]>('/auth/me/sessions')).data,
@@ -164,14 +221,68 @@ export default function AccountPage() {
               Changes apply instantly, sync across open tabs, and persist to your user profile.
             </p>
             <ThemeToggle showDensity />
-            <div className="rounded-xl border border-border bg-surface-raised/60 p-3 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2 font-semibold text-foreground">
-                <ShieldCheck size={14} className="text-brand-600 dark:text-brand-400" />
-                Two-Factor Authentication (2FA)
+            <div className="space-y-3 rounded-xl border border-border bg-surface-raised/60 p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <ShieldCheck size={14} className="text-brand-600 dark:text-brand-400" />
+                  Two-Factor Authentication (TOTP 2FA)
+                </div>
+                <Badge variant={user?.totp_enabled ? 'success' : 'secondary'}>
+                  {user?.totp_enabled ? 'Enabled' : 'Disabled'}
+                </Badge>
               </div>
-              <p className="mt-1">
-                TOTP authenticator enrolment and recovery codes are available when enabled in Phase D security settings.
-              </p>
+              {user?.totp_enabled ? (
+                <form onSubmit={(e) => void handleDisable2fa(e)} className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="password"
+                    value={disable2faPwd}
+                    onChange={(e) => setDisable2faPwd(e.target.value)}
+                    placeholder="Current password to disable 2FA"
+                    className="h-8 flex-1 text-xs"
+                    required
+                  />
+                  <Button type="submit" size="sm" variant="outline" loading={busy2fa}>
+                    Disable 2FA
+                  </Button>
+                </form>
+              ) : totpSetup ? (
+                <form onSubmit={(e) => void handleEnable2fa(e)} className="space-y-2.5">
+                  <p className="text-muted-foreground">
+                    Add this secret to Google Authenticator / 1Password, save your recovery codes, then verify with a 6-digit code:
+                  </p>
+                  <div className="rounded-lg border border-border bg-surface p-2 font-mono text-[11px] break-all">
+                    <div><strong>Secret:</strong> {totpSetup.secret}</div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 font-mono text-[10px]">
+                    {totpSetup.recovery_codes.map((c) => (
+                      <span key={c} className="rounded border border-border bg-surface px-1.5 py-0.5 text-center">
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={totpVerifyCode}
+                      onChange={(e) => setTotpVerifyCode(e.target.value)}
+                      placeholder="6-digit code"
+                      className="h-8 flex-1 font-mono text-xs"
+                      required
+                    />
+                    <Button type="submit" size="sm" loading={busy2fa}>
+                      Verify &amp; Enable
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-muted-foreground">
+                    Protect your account with an authenticator app and 8 single-use recovery codes.
+                  </p>
+                  <Button size="sm" variant="outline" loading={busy2fa} onClick={() => void handleStart2fa()}>
+                    Set up 2FA
+                  </Button>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

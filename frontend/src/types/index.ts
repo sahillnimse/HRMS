@@ -14,6 +14,7 @@ export interface User {
   is_active: boolean
   last_login_at?: string | null
   preferences?: UserPreferences
+  totp_enabled?: boolean
   created_at: string
   updated_at: string
 }
@@ -281,6 +282,7 @@ export interface JobItem {
   min_years: number | null
   max_years: number | null
   status: JobStatus
+  is_public?: boolean
   created_by: string | null
   created_at: string
   updated_at: string
@@ -298,6 +300,7 @@ export interface JobPayload {
   min_years: number | null
   max_years: number | null
   status: JobStatus
+  is_public?: boolean
 }
 
 export interface ApplicationCardCandidate {

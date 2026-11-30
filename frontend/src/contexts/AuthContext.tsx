@@ -15,7 +15,7 @@ interface AuthContextValue {
   loading: boolean
   canWrite: boolean
   isAdmin: boolean
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string, totpCode?: string) => Promise<void>
   logout: () => Promise<void>
   updateUserLocal: (next: User) => void
   refreshMe: () => Promise<User | null>
@@ -87,9 +87,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clearClientSession])
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, totpCode?: string) => {
     try {
-      const res = await api.post<TokenResponse>('/auth/login', { email, password })
+      const payload: Record<string, string> = { email, password }
+      if (totpCode?.trim()) payload.totp_code = totpCode.trim()
+      const res = await api.post<TokenResponse>('/auth/login', payload)
       setAccessToken(res.data.access_token)
       setUser(res.data.user)
       queryClient.clear()

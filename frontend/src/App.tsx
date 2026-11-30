@@ -31,6 +31,8 @@ const TeamPage = lazy(() => import('@/pages/TeamPage'))
 const AuditPage = lazy(() => import('@/pages/AuditPage'))
 const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'))
 const TalentPoolsPage = lazy(() => import('@/pages/TalentPoolsPage'))
+const CareersPage = lazy(() => import('@/pages/CareersPage'))
+const RequisitionsPage = lazy(() => import('@/pages/RequisitionsPage'))
 
 function ShellRoute({
   children,
@@ -68,6 +70,16 @@ function App() {
                         <ErrorBoundary scope="Sign In">
                           <Suspense fallback={<div className="min-h-screen bg-background" />}>
                             <LoginPage />
+                          </Suspense>
+                        </ErrorBoundary>
+                      }
+                    />
+                    <Route
+                      path="/careers"
+                      element={
+                        <ErrorBoundary scope="Public Careers">
+                          <Suspense fallback={<div className="min-h-screen bg-background" />}>
+                            <CareersPage />
                           </Suspense>
                         </ErrorBoundary>
                       }
@@ -205,6 +217,14 @@ function App() {
                       element={
                         <ShellRoute scope="Talent Pools">
                           <TalentPoolsPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/requisitions"
+                      element={
+                        <ShellRoute scope="Requisitions">
+                          <RequisitionsPage />
                         </ShellRoute>
                       }
                     />

@@ -32,6 +32,8 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [totpCode, setTotpCode] = useState('')
+  const [needs2fa, setNeeds2fa] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -48,10 +50,16 @@ export default function LoginPage() {
     setNotice(null)
     setSubmitting(true)
     try {
-      await login(email.trim(), password)
+      await login(email.trim(), password, needs2fa ? totpCode : undefined)
       navigate(from, { replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed')
+      const msg = err instanceof Error ? err.message : 'Login failed'
+      if (msg === '2FA_REQUIRED') {
+        setNeeds2fa(true)
+        setNotice('Enter the 6-digit code from your authenticator app or a recovery code.')
+      } else {
+        setError(msg)
+      }
     } finally {
       setSubmitting(false)
     }
@@ -327,8 +335,23 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {needs2fa && (
+                <div className="space-y-1.5 animate-fade-in">
+                  <Label htmlFor="login-2fa">Authenticator / Recovery Code</Label>
+                  <Input
+                    id="login-2fa"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    placeholder="123456 or XXXX-XXXX"
+                    autoFocus
+                    required
+                    className="h-11 rounded-xl font-mono tracking-widest"
+                  />
+                </div>
+              )}
+
               <Button type="submit" size="lg" loading={submitting} className="h-11 w-full shadow-glow">
-                Sign In to Workspace
+                {needs2fa ? 'Verify & Sign In' : 'Sign In to Workspace'}
                 {!submitting && <ArrowRight size={16} />}
               </Button>
             </form>

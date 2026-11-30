@@ -7,10 +7,12 @@ import {
   MapPin,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Users,
   X,
 } from 'lucide-react'
+import { api, getErrorMessage } from '@/lib/api'
 import { useJobs } from '@/hooks/useJobs'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAddToast } from '@/components/ui/Toast'
@@ -42,6 +44,7 @@ const EMPTY_JOB: JobPayload = {
   min_years: null,
   max_years: null,
   status: 'open',
+  is_public: false,
 }
 
 export default function JobsPage() {
@@ -55,7 +58,39 @@ export default function JobsPage() {
   const [showCreate, setShowCreate] = useState(false)
   const [form, setForm] = useState<JobPayload>(EMPTY_JOB)
   const [creating, setCreating] = useState(false)
+  const [jdLoading, setJdLoading] = useState(false)
+  const [jdFlags, setJdFlags] = useState<Array<{ term: string; category: string; suggestion: string }>>([])
   const [deleteTarget, setDeleteTarget] = useState<JobItem | null>(null)
+
+  const handleGenerateJd = async () => {
+    if (!form.title.trim()) {
+      addToast('Enter a Job Title first to draft or improve a JD', 'error')
+      return
+    }
+    setJdLoading(true)
+    try {
+      const res = await api.post<{
+        draft_text: string
+        input_inclusive_flags: Array<{ term: string; category: string; suggestion: string }>
+        inclusive_flags: Array<{ term: string; category: string; suggestion: string }>
+      }>('/jd-writer/generate', {
+        title: form.title.trim(),
+        department: form.department,
+        location: form.location,
+        required_skills: form.required_skills,
+        nice_to_have_skills: form.nice_to_have_skills,
+        existing_text: form.description,
+        mode: form.description.trim() ? 'improve' : 'draft',
+      })
+      setForm((p) => ({ ...p, description: res.data.draft_text }))
+      setJdFlags(res.data.input_inclusive_flags.length ? res.data.input_inclusive_flags : res.data.inclusive_flags)
+      addToast('JD draft generated with inclusive-language check (review before saving)', 'success')
+    } catch (err) {
+      addToast(getErrorMessage(err, 'JD Writer is disabled (ENABLE_JD_WRITER=false)'), 'error')
+    } finally {
+      setJdLoading(false)
+    }
+  }
   const [deleting, setDeleting] = useState(false)
 
   const handleConfirmDeleteJob = async () => {
@@ -407,15 +442,48 @@ export default function JobsPage() {
               </div>
 
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="job-desc">Job Description</Label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="job-desc">Job Description</Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    loading={jdLoading}
+                    onClick={() => void handleGenerateJd()}
+                  >
+                    <Sparkles size={13} />
+                    {form.description.trim() ? 'Improve & Inclusive Check' : 'Draft JD'}
+                  </Button>
+                </div>
                 <Textarea
                   id="job-desc"
-                  rows={4}
+                  rows={5}
                   value={form.description}
                   onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                   placeholder="Role scope, responsibilities, and team context…"
                 />
+                {jdFlags.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                    <p className="font-semibold">Inclusive-language findings resolved/flagged:</p>
+                    <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                      {jdFlags.map((f) => (
+                        <li key={f.term}>
+                          <strong>{f.term}</strong> ({f.category}): {f.suggestion}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.is_public)}
+                  onChange={(e) => setForm((p) => ({ ...p, is_public: e.target.checked }))}
+                />
+                Publish on Public Careers Page (<code className="font-mono">/careers</code>) when job status is Open
+              </label>
             </div>
 
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
