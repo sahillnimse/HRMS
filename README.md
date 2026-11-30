@@ -1,17 +1,79 @@
-# HRMS AI — AI-Powered Resume Parser & Candidate Manager
+# HRMS AI — Talent Intelligence & Internal Hiring Platform
 
-Production-ready HRMS where HR teams upload candidate CVs (PDF/DOCX), inspect an auto-generated candidate profile & interactive skill network graph, resolve duplicates, and manage candidates in PostgreSQL (Neon).
+Production-ready internal HR & recruiting platform built with **FastAPI + async PostgreSQL (Neon)** and **React 18 + TypeScript + Tailwind CSS**. Upload single or bulk CVs (PDF/DOCX with OCR fallback), inspect AI-generated candidate briefs, career timelines, and interactive skill-to-role graphs, run deterministic 0–100 JD match scoring, manage drag-and-drop hiring pipelines, schedule interviews with blind scorecards, track hiring analytics, and govern workspace settings, DPDP compliance, and opt-in growth workflows.
+
+---
+
+## Core Capabilities
+
+### Resume Intelligence & Candidate Clarity
+- **AI CV Parsing & Bulk Queue:** Single and bulk PDF/DOCX uploads with automatic OCR fallback (Tesseract / Gemini multimodal), magic-byte validation, duplicate detection (normalized email, normalized phone, `pg_trgm` fuzzy name), and review-before-save editing.
+- **Candidate Brief, Timeline & Skill Evidence:** Lazy-cached AI candidate brief (deterministic fallback when AI is off/unavailable), normalized career timeline with study windows (real or estimated), gap/overlap markers, employment-type-aware tenure stats, whole-CV skill evidence, and informational-only consistency checks (never altering JD match scores).
+- **Hybrid & Natural-Language Search:** Full-text (`tsvector`), `pg_trgm`, optional `pgvector` semantic search, and natural-language queries (e.g., `"Python, 3+ yrs, Pune, notice < 30 days"`).
+- **Interactive Skill Graph & Candidate Comparison:** Side-by-side comparison (up to 3 candidates), blind screening mode (`blind=true`), and multi-page Shortlist Pack PDF / XLSX exports.
+
+### Jobs, Pipeline & Productivity
+- **Drag-and-Drop Kanban Pipeline:** Stage movement with optimistic updates, 10-second **Undo move** banner, auto-email stage indicator from Settings, immutable stage transition history, and silver-medalist resurfacing.
+- **Deterministic JD Matching:** Explainable 0–100 match scoring with canonical skill normalization & alias management, adjacent-skill hints, and one-sentence explanations.
+- **Bento Dashboard & Notifications:** 14-day candidate sparkline, open roles, interviews this week, pending offers, average time-to-hire, Needs Attention alerts, persisted in-app notifications (`60s` polling), and scheduled reminders/digests.
+- **Saved Views, Bulk Actions & Talent Pools:** Private/shared candidate filter views, bulk add-to-pool and bulk delete with impact confirmation, and dedicated `/pools` management (CRUD, rename, merge pools).
+- **Command Palette & Themes:** `Ctrl/Cmd+K` global navigation/search, **Ocean Teal** (light) and **Midnight** (dark) semantic themes, comfortable/compact density persisted per user (`users.preferences`), cross-tab theme/sign-out sync, and `@tanstack/react-query` shared cache.
+
+### Interviews, Scorecards, Outreach & Offers
+- **Interviews & `.ics` Calendar Invites:** UTC storage with `Asia/Kolkata` (IST) + local timezone indicator, List / By-Day toggle, interviewer scheduling conflict checks (`GET /api/v1/interviews/conflicts`), and RFC 5545 `.ics` invite downloads (`CALENDAR_PROVIDER=ics`; Google Calendar OAuth sync is intentionally skipped unless configured).
+- **Blind Scorecards:** 1–5 weighted competency templates; assigned interviewers cannot view peer scorecards until submitting their own, and `viewer` sees aggregates only.
+- **Email Templates & Offers:** Pluggable `EmailSender` (`console` dev default, `smtp` in production) with template version history/restore, immutable sent email logs, mandatory confirmation for rejections, and CTC-protected offer management synced with `offer`/`hired` stages.
+- **Hiring Analytics:** Funnel conversion, time-in-stage, time-to-hire, source performance, and SLA stuck-candidate alerts with URL-synced filters (`?job=&start=&end=`) and CSV export.
+
+### Settings, Team, Audit & Privacy (DPDP)
+- **Typed Settings Hub (`/settings`):** 22 database-backed settings (`app_settings`) with env fallbacks, min/max validation, explicit effect declarations (`live`, `recompute`, `new_only`), impact preview before save, reset-to-default, and `hiring_checks_settings_version` cache invalidation.
+- **Account, Team & Audit (`/account`, `/team`, `/audit`):** Self-service profile/password/sessions, single-use 30-minute forgot/reset password links, admin team lifecycle with last-admin & self-demotion guards and immediate refresh-token revocation on role change/deactivation, and paginated Audit Log explorer with audited CSV exports.
+- **Privacy & DPDP (`/privacy`):** Retention purge, India DPDP erasure & consent-withdrawal request ledger with cascading full PII/file deletion and PII-free compliance hashes, plus admin legacy section remapping.
+
+### Opt-In Growth Modules (All Default OFF)
+Enable independently via environment flags in `backend/.env`:
+- **Public Careers Portal (`/careers`, `ENABLE_PUBLIC_CAREERS`):** Unauthenticated listing of open, `is_public=true` roles (no internal metadata exposed) and direct apply form with honeypot, IP rate limiting, PDF/DOCX magic-byte validation, DPDP consent notice version capture, and recruiter notifications.
+- **JD Writer & Inclusive-Language Checker (`ENABLE_JD_WRITER`):** Drafts or improves JDs and flags gendered/age-coded/biased terms with neutral suggestions (keeps last 5 drafts per user; never auto-saves to a Job).
+- **Requisitions Approval Workflow (`/requisitions`, `ENABLE_REQUISITIONS`):** Recruiters submit headcount requests; admins approve/reject with review notes, automatically creating a draft `Job` on approval.
+- **Referral Tracking:** Captures `referrer_name` and managed `source_options` across candidates, applications, and source analytics.
+- **Offer Letter PDF Templates (`ENABLE_OFFER_LETTERS`):** Reusable templates generating immutable `offer_letters` snapshots streamed as `reportlab` PDFs (`admin`/`recruiter` only; `403` for `viewer`; downloads audited).
+- **TOTP 2FA & Optional OIDC Status (`ENABLE_TOTP_2FA`, `REQUIRE_ADMIN_2FA`, `ENABLE_OIDC_SSO`):** Zero-dependency pure-Python RFC 6238 authenticator enrolment, 8 single-use hashed recovery codes, `2FA_REQUIRED` login flow, and admin 2FA reset.
+
+---
 
 ## Tech Stack
 
-- **Frontend:** React 18 (Vite), TypeScript, Tailwind CSS, Lucide Icons, `react-dropzone`
-- **Backend:** Python (FastAPI), Pydantic v2, SQLAlchemy 2.0 async + `asyncpg`, Alembic migrations
-- **Auth:** Argon2id password hashing + PyJWT bearer tokens with role-based access (`admin`, `recruiter`, `viewer`)
-- **Database:** PostgreSQL / Neon Lakebase Postgres (JSONB + `pg_trgm` fuzzy name matching)
-- **AI:** Google Gemini (`google-genai`) structured output (also supports OpenRouter)
-- **Storage:** `BaseStorage` abstraction — `LocalStorage` (dev default) and `S3Storage` (Cloudflare R2 / S3) with authenticated file streaming
+- **Frontend:** React 18, Vite 5, TypeScript, Tailwind CSS (Ocean Teal light + Midnight dark tokens), `@tanstack/react-query`, `@dnd-kit`, `react-dropzone`, Lucide Icons, Vitest + Testing Library
+- **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 async + `asyncpg`, Alembic (`0001`–`0014`), `reportlab` (PDF), `openpyxl` (XLSX), `pypdf`/`python-docx`/`pymupdf`
+- **Auth & Security:** Argon2id password hashing, short-lived PyJWT bearer tokens in memory, rotating `HttpOnly` refresh cookies with reuse detection, login brute-force lockout, RBAC (`admin`, `recruiter`, `viewer`), optional RFC 6238 TOTP 2FA
+- **Database:** PostgreSQL 16 / Neon Lakebase Postgres (`JSONB`, `tsvector`, `pg_trgm`, optional `pgvector`)
+- **AI:** Google Gemini (`google-genai`) structured output (also supports OpenRouter) with deterministic offline fallbacks
+- **Storage:** `BaseStorage` abstraction — `LocalStorage` (dev default) and `S3Storage` (Cloudflare R2 / S3) streamed strictly through authenticated routes
 
-## Quick Start (Manual)
+---
+
+## Workspace Routes & Role Access
+
+| Route | Purpose | Roles |
+|---|---|---|
+| `/login` | Sign in, 2FA verification, forgot/reset password | Public |
+| `/careers` | Public job board & direct CV application (when enabled) | Public |
+| `/` | Bento Dashboard, KPIs, Needs Attention, NL search | All authenticated |
+| `/candidates`, `/candidates/:id`, `/compare` | Candidate directory, Saved Views, bulk actions, profile/brief/timeline/graph, compare | All authenticated (write actions: `admin`, `recruiter`) |
+| `/jobs`, `/jobs/:id` | Job listings, JD Writer, Kanban pipeline, Ranked Matches, Silver Medalists | All authenticated (write actions: `admin`, `recruiter`) |
+| `/requisitions` | Hiring requisition requests & admin approval | All authenticated (approve: `admin`) |
+| `/pools` | Talent Pools CRUD, rename, merge, members | All authenticated (write: `admin`, `recruiter`) |
+| `/interviews` | My Interviews (IST + local TZ, List/By-Day), `.ics`, scorecard & email templates | All authenticated (templates: `admin`) |
+| `/analytics` | Hiring funnel, velocity, sources, stuck SLAs, URL filters & CSV export | All authenticated |
+| `/upload`, `/review` | Single & bulk CV upload, parse queue, review-before-save | `admin`, `recruiter` |
+| `/notifications` | In-app notification center & mark-read controls | All authenticated |
+| `/account` | Profile, appearance/density, password, active sessions, TOTP 2FA | All authenticated |
+| `/settings` | Typed Workspace Settings hub, skills/aliases, templates, integrations | `admin`, `recruiter` |
+| `/team`, `/audit`, `/privacy` | Team user lifecycle, Audit Log explorer/CSV, DPDP erasure & retention | `admin` |
+
+---
+
+## Quick Start (Local Development)
 
 ### 1. Backend
 
@@ -21,10 +83,11 @@ cp .env.example .env
 # Edit backend/.env with DATABASE_URL, DATABASE_URL_UNPOOLED, GEMINI_API_KEY, SECRET_KEY
 
 python -m venv venv
-# Windows: venv\Scripts\activate  |  macOS/Linux: source venv/bin/activate
+# Windows PowerShell: .\venv\Scripts\Activate.ps1
+# macOS / Linux:      source venv/bin/activate
 pip install -r requirements.txt
 
-# Apply database migrations (uses DATABASE_URL_UNPOOLED)
+# Apply database migrations (0001 -> 0014; uses DATABASE_URL_UNPOOLED)
 alembic upgrade head
 
 # Create an initial admin account
@@ -44,95 +107,64 @@ npm run dev
 ```
 
 - **Frontend:** http://localhost:5173 (sign in at `/login`)
-- **Backend API Docs:** http://localhost:8000/docs
+- **Backend OpenAPI Docs:** http://localhost:8000/docs
+
+---
 
 ## Environment Variables (`backend/.env.example`)
 
+### Core, Database & Storage
 | Variable | Description | Default |
 |---|---|---|
-| `APP_ENV` | `development` or `production` (production enforces strong `SECRET_KEY`) | `development` |
-| `DATABASE_URL` | Pooled async Postgres URL for app traffic | local Postgres |
+| `APP_ENV` | `development` or `production` (`production` enforces ≥32-char `SECRET_KEY`) | `development` |
+| `BACKEND_URL` / `FRONTEND_URL` | Base URLs used for reset links and CORS context | `http://localhost:8000` / `http://localhost:5173` |
+| `DATABASE_URL` | Pooled async Postgres URL (`postgresql+asyncpg://...`) | local Postgres |
 | `DATABASE_URL_UNPOOLED` | Direct Postgres URL used by Alembic migrations | — |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | Google Gemini (or OpenRouter `sk-or-`) key & model | `gemini-2.0-flash` |
-| `ENABLE_SEMANTIC_SEARCH` / `EMBEDDING_MODEL` / `EMBEDDING_DIMENSIONS` | Feature-flagged pgvector + Gemini semantic search & matching | `true` / `gemini-embedding-001` / `768` |
-| `ENABLE_CANDIDATE_BRIEF` / `CANDIDATE_BRIEF_TIMEOUT_SECONDS` | Feature-flagged AI candidate brief generation (deterministic template fallback when off/unavailable) | `true` / `25` |
-| `TIMELINE_GAP_THRESHOLD_MONTHS` / `SHORT_STINT_MAX_MONTHS` / `EXPERIENCE_MISMATCH_YEARS_THRESHOLD` | Career timeline gap threshold and neutral consistency-check thresholds (informational only) | `3` / `12` / `1.5` |
-| `EDU_DURATION_BACHELORS_MONTHS` / `EDU_DURATION_MASTERS_MONTHS` / `EDU_DURATION_DIPLOMA_MONTHS` / `EDU_ESTIMATED_GRADUATION_MONTH` | Estimated education study window lengths (months) and default graduation month (`6` = June) when a CV lists graduation year only | `48` / `24` / `36` / `6` |
-| `COUNT_INTERNSHIPS_IN_EXPERIENCE` | Whether internship/trainee roles count toward stored `years_experience` (`true` preserves default matching behavior; briefs always show full-time + internship split) | `true` |
-| `DEFAULT_TIMEZONE` / `CALENDAR_PROVIDER` | Display timezone (`Asia/Kolkata`) and calendar provider (`ics`; Google/Outlook future extension point) | `Asia/Kolkata` / `ics` |
-| `EMAIL_BACKEND` / `SMTP_*` | Pluggable email sender (`console` dev default, or `smtp` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_USE_TLS`) | `console` / `587` |
-| `STUCK_APPLIED_DAYS` / `STUCK_SCREENED_DAYS` / `STUCK_INTERVIEW_DAYS` / `STUCK_OFFER_DAYS` | Default per-stage thresholds (days) for stuck-candidate analytics | `7` / `7` / `10` / `7` |
-| `ENABLE_INTERVIEW_QUESTIONS` / `ENABLE_NL_SEARCH` | Feature flags for AI interview question generation & natural-language candidate search (both have deterministic fallbacks) | `true` / `true` |
-| `INBOUND_EMAIL_WEBHOOK_SECRET` | Shared `X-Inbound-Webhook-Secret` header for automated email-to-inbox CV ingestion webhooks | — |
-| `SENTRY_DSN` / `SENTRY_TRACES_SAMPLE_RATE` | Optional Sentry error monitoring (`send_default_pii=False` strictly enforced when enabled) | — / `0.1` |
-| `SECRET_KEY` | JWT signing key (must be ≥32 random chars in `production`) | `change-me-in-production` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Short-lived access JWT TTL in minutes | `15` |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Rotating `HttpOnly` refresh cookie TTL in days | `7` |
-| `REFRESH_COOKIE_NAME` / `REFRESH_COOKIE_SECURE` / `REFRESH_COOKIE_SAMESITE` | Refresh cookie settings (`Secure` auto-enabled in production) | `hrms_refresh_token` / auto / `lax` |
-| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_MINUTES` / `LOGIN_LOCKOUT_MINUTES` | Login brute-force throttling & lockout window | `5` / `15` / `15` |
-| `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_NAME` | Optional auto-seeded initial admin on startup | — |
 | `STORAGE_BACKEND` | `local` (default), `s3`, or `r2` | `local` |
-| `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PREFIX` | Cloudflare R2 / S3 credentials when `STORAGE_BACKEND` is `s3` or `r2` | — |
-| `ORPHAN_MAX_AGE_HOURS` / `ORPHAN_CLEANUP_INTERVAL_MINUTES` / `ENABLE_CLEANUP_SCHEDULER` | Scheduled cleanup of unattached `pending` resume files | `24` / `60` / `true` |
-| `RETENTION_DAYS` | Candidate data retention window in days (`0` disables automatic purge) | `365` |
-| `ENABLE_OCR_FALLBACK` / `OCR_MIN_TEXT_LENGTH` | Automatic OCR fallback (Tesseract / Gemini multimodal) for scanned PDFs | `true` / `40` |
-| `BULK_UPLOAD_MAX_FILES` / `REDIS_URL` | Bulk upload batch limit and optional Redis/ARQ worker queue (falls back to FastAPI `BackgroundTasks`) | `25` / — |
-| `DUPLICATE_NAME_SIMILARITY_THRESHOLD` | `pg_trgm` fuzzy name duplicate threshold (`0.0`–`1.0`) | `0.6` |
+| `UPLOAD_DIR` / `MAX_FILE_SIZE_MB` / `ALLOWED_EXTENSIONS` | Local upload directory, size cap, allowed CV extensions | `./uploads` / `10` / `.pdf,.docx` |
+| `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PREFIX` | Cloudflare R2 / S3 configuration when `STORAGE_BACKEND` is `s3` or `r2` | — |
 | `CORS_ORIGINS` | Allowed frontend origins (JSON array or comma-separated) | `["http://localhost:5173"]` |
-| `ENABLE_PUBLIC_CAREERS` | Enable public unauthenticated `/careers` board & apply endpoint (`jobs.is_public` roles only) | `false` |
-| `ENABLE_JD_WRITER` | Enable JD writer/improver & deterministic inclusive-language checker (`POST /api/v1/jd-writer/*`) | `false` |
-| `ENABLE_REQUISITIONS` | Enable hiring requisitions approval workflow (`POST /api/v1/requisitions/*` -> auto draft Job) | `false` |
-| `ENABLE_OFFER_LETTERS` | Enable offer letter templates & immutable `reportlab` PDF snapshots (`admin`/`recruiter` only) | `false` |
-| `ENABLE_TOTP_2FA` / `REQUIRE_ADMIN_2FA` | Enable pure-Python RFC 6238 TOTP authenticator 2FA + 8 single-use recovery codes (`POST /api/v1/auth/2fa/*`) | `false` / `false` |
-| `ENABLE_OIDC_SSO` / `OIDC_ISSUER_URL` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Optional OIDC SSO configuration status (`GET /api/v1/auth/oidc/config`) | `false` / — |
 
-## Roles & Permissions
+### AI, Parsing, Clarity & Analytics
+| Variable | Description | Default |
+|---|---|---|
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Google Gemini (or OpenRouter `sk-or-`) key & model | `""` / `gemini-2.0-flash` |
+| `ENABLE_SEMANTIC_SEARCH` / `EMBEDDING_MODEL` / `EMBEDDING_DIMENSIONS` | pgvector + Gemini semantic search & matching | `true` / `gemini-embedding-001` / `768` |
+| `ENABLE_CANDIDATE_BRIEF` / `CANDIDATE_BRIEF_TIMEOUT_SECONDS` | AI candidate brief generation (deterministic fallback when off) | `true` / `25` |
+| `ENABLE_INTERVIEW_QUESTIONS` / `ENABLE_NL_SEARCH` | AI interview questions & natural-language candidate search | `true` / `true` |
+| `ENABLE_OCR_FALLBACK` / `OCR_MIN_TEXT_LENGTH` | OCR fallback for scanned PDFs | `true` / `40` |
+| `BULK_UPLOAD_MAX_FILES` / `REDIS_URL` | Bulk upload batch cap & optional Redis/ARQ queue (falls back to FastAPI `BackgroundTasks`) | `25` / — |
+| `TIMELINE_GAP_THRESHOLD_MONTHS` / `SHORT_STINT_MAX_MONTHS` / `EXPERIENCE_MISMATCH_YEARS_THRESHOLD` | Default career timeline & consistency-check thresholds (overridable in `/settings`) | `3` / `12` / `1.5` |
+| `EDU_DURATION_BACHELORS_MONTHS` / `EDU_DURATION_MASTERS_MONTHS` / `EDU_DURATION_DIPLOMA_MONTHS` / `EDU_ESTIMATED_GRADUATION_MONTH` | Estimated study window lengths (months) & graduation month (`6` = June) | `48` / `24` / `36` / `6` |
+| `COUNT_INTERNSHIPS_IN_EXPERIENCE` | Whether internship/trainee roles count toward `years_experience` | `true` |
+| `STUCK_APPLIED_DAYS` / `STUCK_SCREENED_DAYS` / `STUCK_INTERVIEW_DAYS` / `STUCK_OFFER_DAYS` | Default per-stage SLA thresholds in days (overridable in `/settings`) | `7` / `7` / `10` / `7` |
+| `DUPLICATE_NAME_SIMILARITY_THRESHOLD` | `pg_trgm` fuzzy name duplicate threshold (`0.0`–`1.0`) | `0.6` |
 
-- **`admin`**: Full access + user management (`POST/GET /api/v1/auth/users`) + manual orphan cleanup (`POST /api/v1/resumes/cleanup`) + retention purge (`POST /api/v1/privacy/purge-expired`).
-- **`recruiter`**: Upload/parse resumes (single & bulk), create/edit/delete candidates, regenerate candidate briefs, manage jobs/pipelines, score matches, view profiles & stream/export resumes.
-- **`viewer`**: Read-only access (dashboard, candidate profiles/briefs/timelines, stats, matches, compare, authenticated resume viewing & CTC-redacted exports).
+### Auth, Email, Calendar, Retention & Observability
+| Variable | Description | Default |
+|---|---|---|
+| `SECRET_KEY` | JWT signing key (must be ≥32 random chars in `production`) | `change-me-in-production` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` / `REFRESH_TOKEN_EXPIRE_DAYS` | Access JWT TTL (min) & rotating `HttpOnly` refresh cookie TTL (days) | `15` / `7` |
+| `REFRESH_COOKIE_NAME` / `REFRESH_COOKIE_SECURE` / `REFRESH_COOKIE_SAMESITE` | Refresh cookie configuration (`Secure` auto-enabled in production) | `hrms_refresh_token` / auto / `lax` |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_MINUTES` / `LOGIN_LOCKOUT_MINUTES` | Login rate-limiting & lockout policy | `5` / `15` / `15` |
+| `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_NAME` | Optional auto-seeded initial admin on startup | — |
+| `DEFAULT_TIMEZONE` / `CALENDAR_PROVIDER` | Display timezone & calendar provider (`ics` default) | `Asia/Kolkata` / `ics` |
+| `EMAIL_BACKEND` / `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM_EMAIL` / `SMTP_USE_TLS` | Pluggable email sender (`console` or `smtp`) | `console` / `587` |
+| `ORPHAN_MAX_AGE_HOURS` / `ORPHAN_CLEANUP_INTERVAL_MINUTES` / `ENABLE_CLEANUP_SCHEDULER` / `RETENTION_DAYS` | Scheduled orphan CV cleanup, notification reminders & retention purge (`0` disables purge) | `24` / `60` / `true` / `365` |
+| `INBOUND_EMAIL_WEBHOOK_SECRET` | Shared `X-Inbound-Webhook-Secret` header for inbound email CV ingestion | — |
+| `SENTRY_DSN` / `SENTRY_TRACES_SAMPLE_RATE` | Optional Sentry error tracking (`send_default_pii=False` strictly enforced) | — / `0.1` |
 
-## Key Phase 4 Endpoints (Candidate Clarity)
+### Opt-In Growth Feature Flags (Phase D — Default OFF)
+| Variable | Description | Default |
+|---|---|---|
+| `ENABLE_PUBLIC_CAREERS` | Enable public `/careers` page & unauthenticated apply endpoint (or toggle `careers_page_enabled` in `/settings`) | `false` |
+| `ENABLE_JD_WRITER` | Enable JD writer/improver & deterministic inclusive-language checker | `false` |
+| `ENABLE_REQUISITIONS` | Enable hiring requisitions approval workflow (`POST /api/v1/requisitions/*`) | `false` |
+| `ENABLE_OFFER_LETTERS` | Enable offer letter templates & immutable `reportlab` PDF snapshots | `false` |
+| `ENABLE_TOTP_2FA` / `REQUIRE_ADMIN_2FA` | Enable RFC 6238 TOTP 2FA and optional mandatory admin 2FA | `false` / `false` |
+| `ENABLE_OIDC_SSO` / `OIDC_ISSUER_URL` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Optional OIDC SSO configuration status endpoint | `false` / — |
 
-- `GET /api/v1/candidates/{id}/brief?blind=false` — Lazy-generated, cached candidate brief (≤5-line summary, 2–4 strengths, 0–4 neutral "worth verifying" items; refreshes automatically when job-relevant profile fields change).
-- `POST /api/v1/candidates/{id}/brief/regenerate` — Force-regenerate a candidate brief (`admin` / `recruiter`).
-- `GET /api/v1/candidates/{id}/timeline?gap_months=3&blind=false` — Normalized career timeline, study windows (real or estimated from graduation year), gap & overlap markers, employment-type-aware tenure statistics, whole-CV skill evidence, and informational-only consistency checks.
-- `POST /api/v1/candidates/admin/remap-sections?dry_run=true&limit=100` — Admin-only re-mapping of legacy candidates' education dates, work `employment_type`, and `projects` from stored resume files/text (dry-run by default; skips hand-edited sections). CLI equivalent: `python -m app.scripts.remap_sections [--apply]`.
-- `GET /api/v1/jobs/{id}/shortlist/export/pdf?candidate_ids=...&blind=false` — Multi-page Shortlist Pack PDF (one page per candidate: brief, timeline summary, top skills, JD skill-gap & match explanation; omits CTC for `viewer`; audit-logged).
-
-## Key Phase 5 Endpoints (Interview Workflow)
-
-- `POST/GET /api/v1/applications/{id}/interviews`, `GET/PATCH/DELETE /api/v1/interviews/{id}`, `GET /api/v1/interviews/mine`, `GET /api/v1/interviews/{id}/ics` — Interview scheduling, participant assignment, UTC storage with `Asia/Kolkata` display, and RFC 5545 `.ics` calendar invite download (`CalendarProvider` abstraction with Google/Outlook extension point).
-- `GET/POST/PATCH /api/v1/scorecard-templates`, `GET/POST /api/v1/interviews/{id}/scorecards` — Structured 1–5 competency scorecards with blind-interviewer enforcement (assigned participants cannot see peer scorecards until submitting their own) and viewer aggregate-only visibility.
-- `GET/POST/PATCH /api/v1/email-templates`, `POST /api/v1/emails/preview`, `POST /api/v1/emails/send`, `GET /api/v1/candidates/{id}/emails` — Templated candidate outreach via pluggable `EmailSender` (`console` dev default, `smtp` via env vars); automatic stage-change emails are OFF by default and rejection emails always require explicit manual confirmation.
-- `POST/GET /api/v1/applications/{id}/offers`, `PATCH /api/v1/offers/{id}` — Offer management (`admin`/`recruiter` only, `expected_joining_date` defaulted from `notice_period_days`, auto-synced with `offer`/`hired` pipeline stages).
-
-## Key Phase 6 Endpoints (Hiring Analytics — No Extra Migration)
-
-All analytics metrics are derived directly from `application_events`, `applications`, `jobs`, and `candidates.source` (migration `0006`). Read-only for `admin`, `recruiter`, and `viewer`:
-
-- `GET /api/v1/analytics/funnel?job_id=&start_date=&end_date=` — Stage reach, current stage counts, step-by-step and applied-to-stage conversion rates, and overall hire rate.
-- `GET /api/v1/analytics/time-in-stage?job_id=&start_date=&end_date=` — Average, median, min, and max days spent per active stage from consecutive `ApplicationEvent` transitions.
-- `GET /api/v1/analytics/time-to-hire?job_id=&start_date=&end_date=` — Average, median, min, and max days from application start to `hired`.
-- `GET /api/v1/analytics/sources?job_id=&start_date=&end_date=` — Candidate volume, applications, screened/interviewed counts, hires, and hire rate grouped by `Candidate.source`.
-- `GET /api/v1/analytics/stuck?job_id=&applied_days=&screened_days=&interview_days=&offer_days=&blind=false` — Active applications exceeding per-stage SLA thresholds (blind-mode aware).
-
-## High-ROI Backlog Endpoints
-
-- `POST /api/v1/candidates/{id}/interview-questions` — Generate fair, tailored interview questions grounded in projects, JD skill gaps/adjacent skills, and neutral "worth verifying" prompts (Gemini structured output + deterministic fallback).
-- `POST /api/v1/candidates/nl-search` — Natural-language search (`"Python, 3+ yrs, Pune, notice < 30 days"`) parsed into structured filters + existing hybrid/semantic search (deterministic regex fallback when AI is off).
-- `GET/POST/DELETE /api/v1/talent-pools`, `GET/POST/DELETE /api/v1/talent-pools/{id}/members`, `GET /api/v1/jobs/{id}/resurface` — Curated talent pools & automatic silver-medalist resurfacing (past `interview`/`offer` near-misses scored against new jobs).
-- `POST /api/v1/resumes/inbound-email`, `GET /api/v1/resumes/inbound-logs` — Idempotent email-to-inbox CV ingestion webhook (`X-Inbound-Webhook-Secret` or recruiter/admin Bearer JWT) feeding PDF/DOCX attachments straight into the bulk review queue.
-- `GET/POST /api/v1/privacy/erasure-requests`, `POST /api/v1/privacy/erasure-requests/{id}/execute` — India DPDP Act erasure & consent-withdrawal ledger with admin-executed full PII/file deletion and PII-free compliance proof.
-- **Playwright E2E Smoke Suite:** `frontend/e2e/smoke.spec.ts` (run locally via `npx playwright test frontend/e2e/smoke.spec.ts`).
-
-## Phases A–E Highlights (UI Polish, Settings Hub, Productivity, Growth Modules & Hygiene)
-
-- **Design System & Shared Cache (Phase A):** Ocean Teal (light) + Midnight (dark) semantic tokens, persisted user preferences (`users.preferences`, migration `0011`), `@tanstack/react-query` shared cache with deterministic invalidation (`docs/data-reflection.md`), `React.lazy` code splitting + `ErrorBoundary`, `Ctrl/Cmd+K` Command Palette, and shared UI kit.
-- **Settings, Account, Team & Audit (Phase B):** Typed `app_settings` registry (`migration 0012`) with `live` / `recompute` / `new_only` effects, impact preview, and `hiring_checks_settings_version` cache invalidation; `/settings`, `/account`, `/team` (last-admin/self-demotion guards & refresh-token revocation), `/audit` (paginated + audited CSV export), trimmed `/privacy`, and single-use forgot/reset password on `/login`.
-- **Productivity & Notifications (Phase C):** Bento Dashboard summary (`GET /api/v1/analytics/dashboard-summary`), `saved_views` + bulk candidate actions, persisted `notifications` (`migration 0013`) with 60s bell polling & scheduler reminders, `/pools` Talent Pools management (rename/merge), Kanban 10s Undo + auto-email chip, URL-synced Analytics filters + CSV export, and Interview timezone/day view + conflict check (`GET /api/v1/interviews/conflicts`).
-- **Growth Modules (Phase D, all opt-in default OFF, `migration 0014`):** Public `/careers` portal (honeypot, rate limit, magic-byte validation, DPDP consent version), JD Writer + deterministic inclusive-language checker, `/requisitions` approval -> auto draft Job, referral tracking (`referrer_name`), immutable Offer Letter PDF snapshots (`reportlab`, CTC RBAC), and RFC 6238 TOTP 2FA. **Calendar Sync (D6):** RFC 5545 `.ics` remains the default (`CALENDAR_PROVIDER=ics`); Google Calendar OAuth sync is intentionally skipped because no Google OAuth client credentials are configured.
-- **Engineering Hygiene (Phase E):** `ruff` + `pip-audit` + Vitest unit tests (`npm test`) + `npm audit` integrated into `.github/workflows/ci.yml`. See [`docs/build-progress.md`](docs/build-progress.md) and [`docs/data-reflection.md`](docs/data-reflection.md).
+---
 
 ## Deployment Topology (Vercel + Render + Neon + R2)
 
@@ -151,25 +183,43 @@ Vercel Edge (vercel.json)
 ```
 
 ### Why `/api/(.*)` is rewritten through Vercel
-The authentication refresh cookie uses `HttpOnly; SameSite=Lax; Secure; Path=/api/v1/auth`. If the browser called Render directly on a different domain (`*.onrender.com` from `*.vercel.app`), browsers would treat it as cross-site and withhold the `SameSite=Lax` refresh cookie. Proxying `/api/(.*)` through `vercel.json` keeps all API and auth calls strictly same-origin.
+The refresh cookie uses `HttpOnly; SameSite=Lax; Secure; Path=/api/v1/auth`. Proxying `/api/(.*)` through `vercel.json` keeps API and auth requests strictly same-origin so browsers always send the `SameSite=Lax` cookie reliably.
 
 ### Required deployment settings
-1. **Vercel (`vercel.json`):**
-   - Replace `https://hrms-ai-backend.onrender.com` in `vercel.json` with your actual Render Web Service URL.
-   - Keep `VITE_API_BASE_URL=/api/v1` (relative — do **not** point it directly at `onrender.com`).
-2. **Render (`backend/render.yaml`):**
-   - `preDeployCommand: alembic upgrade head` applies migrations automatically before traffic switches (the Dockerfile `CMD` also runs `alembic upgrade head`).
-   - Set `REFRESH_COOKIE_SAMESITE=lax` and `REFRESH_COOKIE_SECURE=true` (consistent with HTTPS same-site via Vercel).
-   - Set `STORAGE_BACKEND=r2` and supply `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `GEMINI_API_KEY`, and `CORS_ORIGINS=https://your-app.vercel.app`.
+1. **Vercel (`vercel.json`):** Point the `/api/(.*)` rewrite destination to your Render Web Service URL and keep `VITE_API_BASE_URL=/api/v1` (relative).
+2. **Render (`backend/render.yaml`):** Runs `alembic upgrade head` automatically via `preDeployCommand`. Set `APP_ENV=production`, a 32+ char `SECRET_KEY`, `REFRESH_COOKIE_SAMESITE=lax`, `REFRESH_COOKIE_SECURE=true`, `STORAGE_BACKEND=r2` + S3/R2 credentials, `GEMINI_API_KEY`, and `CORS_ORIGINS=https://your-app.vercel.app`.
 
-## Running Tests
+---
+
+## Testing, Linting & CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs automatically on every push to `main` and every pull request:
+- **Backend job:** `ruff check --select E9,F63,F7,F82 app tests` (plus non-blocking full `ruff` and `pip-audit` reports), `alembic upgrade head` on fresh PostgreSQL 16, and `pytest -v` (73 tests).
+- **Frontend job:** `npx tsc --noEmit`, `npm test` (Vitest + Testing Library), `npm run build`, and non-blocking `npm audit`.
+
+Run locally:
 
 ```bash
+# Backend
 cd backend
-pytest
+ruff check --select E9,F63,F7,F82 app tests
+pytest -v
 ```
 
 ```bash
+# Frontend
 cd frontend
 npx tsc --noEmit && npm test && npm run build
 ```
+
+```bash
+# Optional Playwright E2E smoke test (requires running backend + frontend and @playwright/test)
+npx playwright test frontend/e2e/smoke.spec.ts
+```
+
+---
+
+## Architecture & Reference Docs
+
+- **[docs/build-progress.md](docs/build-progress.md):** Full checklist of Phases A–E and audit baseline notes.
+- **[docs/data-reflection.md](docs/data-reflection.md):** Query-key map, derived-data invalidation policies, and end-to-end mutation reflection matrix (Rules R1–R10).
