@@ -13,10 +13,13 @@ import {
   Keyboard,
   LayoutDashboard,
   LogOut,
+  ScrollText,
   Search,
+  Settings,
   Shield,
   Sparkles,
   Upload,
+  UserCog,
   Users,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -79,8 +82,29 @@ const NAV: NavEntry[] = [
     match: (p) => p.startsWith('/upload') || p.startsWith('/review'),
   },
   {
+    to: '/settings',
+    label: 'Settings',
+    icon: Settings,
+    writeOnly: true,
+    match: (p) => p.startsWith('/settings'),
+  },
+  {
+    to: '/team',
+    label: 'Team',
+    icon: UserCog,
+    adminOnly: true,
+    match: (p) => p.startsWith('/team'),
+  },
+  {
+    to: '/audit',
+    label: 'Audit Logs',
+    icon: ScrollText,
+    adminOnly: true,
+    match: (p) => p.startsWith('/audit'),
+  },
+  {
     to: '/privacy',
-    label: 'Privacy & Retention',
+    label: 'Privacy & DPDP',
     icon: Shield,
     adminOnly: true,
     match: (p) => p.startsWith('/privacy'),
@@ -291,14 +315,15 @@ function Sidebar({
             : 'flex items-center justify-between gap-2',
         )}
       >
-        <div
-          className={cn('flex min-w-0 items-center gap-2.5', collapsed && 'justify-center')}
-          title={collapsed ? `${user?.full_name || user?.email || 'User'} (${user?.role ?? 'user'})` : undefined}
+        <Link
+          to="/account"
+          className={cn('flex min-w-0 items-center gap-2.5 rounded-xl p-1 -m-1 transition hover:bg-surface-raised', collapsed && 'justify-center')}
+          title={collapsed ? `Account: ${user?.full_name || user?.email || 'User'}` : 'Open My Account settings'}
         >
           <Avatar name={user?.full_name || user?.email || 'User'} size="sm" />
           {!collapsed && (
             <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-slate-900">
+              <p className="truncate text-xs font-bold text-foreground">
                 {user?.full_name || user?.email || 'User'}
               </p>
               <div className="mt-0.5 flex items-center gap-1.5">
@@ -308,7 +333,7 @@ function Sidebar({
               </div>
             </div>
           )}
-        </div>
+        </Link>
         <button
           type="button"
           onClick={handleLogout}

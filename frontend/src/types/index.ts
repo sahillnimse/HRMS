@@ -12,6 +12,7 @@ export interface User {
   full_name: string
   role: UserRole
   is_active: boolean
+  last_login_at?: string | null
   preferences?: UserPreferences
   created_at: string
   updated_at: string
@@ -829,4 +830,99 @@ export interface ErasureRequest {
   processed_by: string | null
   processed_at: string | null
   created_at: string
+}
+
+// --- Phase B: Settings, Account, Team, Audit ---
+
+export type SettingEffect = 'live' | 'recompute' | 'new_only'
+
+export interface SettingItem {
+  key: string
+  label: string
+  category: string
+  description: string
+  value_type: 'int' | 'float' | 'bool' | 'string' | 'string_list' | 'json'
+  value: unknown
+  default_value: unknown
+  is_overridden: boolean
+  min_value?: number | null
+  max_value?: number | null
+  min_role: string
+  effect: SettingEffect
+  effect_note: string
+  version: number
+  updated_by?: string | null
+  updated_by_name?: string | null
+  updated_at?: string | null
+}
+
+export interface IntegrationStatus {
+  key: string
+  label: string
+  configured: boolean
+  status: 'healthy' | 'degraded' | 'not_configured'
+  summary: string
+  details: Record<string, unknown>
+}
+
+export interface SettingsRegistryResponse {
+  settings_version: number
+  items: SettingItem[]
+  integrations: IntegrationStatus[]
+}
+
+export interface SettingPreviewResponse {
+  key: string
+  proposed_value: unknown
+  current_value: unknown
+  effect: SettingEffect
+  summary: string
+  affected_count: number
+  details: Record<string, unknown>
+}
+
+export interface UnmappedSkillItem {
+  skill: string
+  candidate_count: number
+  job_count: number
+  total_count: number
+}
+
+export interface EmailTemplateVersion {
+  id: string
+  template_id: string
+  version: number
+  subject: string
+  body: string
+  edited_by: string | null
+  created_at: string
+}
+
+export interface ActiveSessionItem {
+  id: string
+  ip_address: string | null
+  user_agent: string | null
+  created_at: string
+  expires_at: string
+  is_current: boolean
+}
+
+export interface AuditLogEnrichedItem {
+  id: string
+  user_id: string | null
+  actor_name: string
+  actor_email: string | null
+  action: string
+  entity: string
+  entity_id: string | null
+  metadata: Record<string, unknown>
+  created_at: string
+}
+
+export interface PaginatedAuditLogs {
+  items: AuditLogEnrichedItem[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
 }

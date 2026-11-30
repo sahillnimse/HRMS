@@ -25,6 +25,10 @@ const CompareCandidatesPage = lazy(() => import('@/pages/CompareCandidatesPage')
 const PrivacyPage = lazy(() => import('@/pages/PrivacyPage'))
 const InterviewsPage = lazy(() => import('@/pages/InterviewsPage'))
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage'))
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
+const AccountPage = lazy(() => import('@/pages/AccountPage'))
+const TeamPage = lazy(() => import('@/pages/TeamPage'))
+const AuditPage = lazy(() => import('@/pages/AuditPage'))
 
 function ShellRoute({
   children,
@@ -149,8 +153,40 @@ function App() {
                     <Route
                       path="/privacy"
                       element={
-                        <ShellRoute scope="Privacy & Admin" allowedRoles={['admin']}>
+                        <ShellRoute scope="Privacy & DPDP" allowedRoles={['admin']}>
                           <PrivacyPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/settings"
+                      element={
+                        <ShellRoute scope="Settings" allowedRoles={['admin', 'recruiter']}>
+                          <SettingsPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/account"
+                      element={
+                        <ShellRoute scope="My Account">
+                          <AccountPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/team"
+                      element={
+                        <ShellRoute scope="Workspace Team" allowedRoles={['admin']}>
+                          <TeamPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/audit"
+                      element={
+                        <ShellRoute scope="Audit Logs" allowedRoles={['admin']}>
+                          <AuditPage />
                         </ShellRoute>
                       }
                     />
