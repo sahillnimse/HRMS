@@ -18,6 +18,7 @@ class UserPreferencesUpdate(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1)
+    totp_code: Optional[str] = Field(default=None, max_length=32)
 
 
 class UserCreate(BaseModel):
@@ -69,6 +70,7 @@ class UserResponse(BaseModel):
     is_active: bool
     last_login_at: Optional[datetime] = None
     preferences: dict[str, Any] = Field(default_factory=dict)
+    totp_enabled: bool = False
     created_at: datetime
     updated_at: datetime
 

@@ -23,6 +23,7 @@ class JobCreate(BaseModel):
     min_years: Optional[float] = Field(None, ge=0)
     max_years: Optional[float] = Field(None, ge=0)
     status: JobStatus = JobStatus.open
+    is_public: bool = False
 
 
 class JobUpdate(BaseModel):
@@ -35,6 +36,7 @@ class JobUpdate(BaseModel):
     min_years: Optional[float] = Field(None, ge=0)
     max_years: Optional[float] = Field(None, ge=0)
     status: Optional[JobStatus] = None
+    is_public: Optional[bool] = None
 
 
 class JobResponse(BaseModel):
@@ -48,6 +50,7 @@ class JobResponse(BaseModel):
     min_years: Optional[float] = None
     max_years: Optional[float] = None
     status: JobStatus
+    is_public: bool = False
     created_by: Optional[UUID] = None
     created_at: datetime
     updated_at: datetime

@@ -60,6 +60,7 @@ async def create_job(db: AsyncSession, job_in: JobCreate, *, created_by: Optiona
         min_years=job_in.min_years,
         max_years=job_in.max_years,
         status=job_in.status,
+        is_public=job_in.is_public,
         created_by=created_by,
     )
     db.add(job)

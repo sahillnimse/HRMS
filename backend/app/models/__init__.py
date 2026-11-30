@@ -12,6 +12,7 @@ from app.models.candidate import (
     ResumeFileStatus,
 )
 from app.models.clarity import CandidateBrief
+from app.models.growth import JDDraft, OfferLetter, OfferLetterTemplate, Requisition
 from app.models.matching import JobMatch, SkillNormalization
 from app.models.pipeline import (
     Application,
@@ -63,16 +64,20 @@ __all__ = [
     "InterviewMode",
     "InterviewParticipant",
     "InterviewStatus",
+    "JDDraft",
     "Job",
     "JobMatch",
     "JobStatus",
     "Notification",
     "Offer",
+    "OfferLetter",
+    "OfferLetterTemplate",
     "OfferStatus",
     "ParseJob",
     "ParseJobStatus",
     "PasswordResetToken",
     "RefreshToken",
+    "Requisition",
     "ResumeFile",
     "ResumeFileStatus",
     "SavedView",

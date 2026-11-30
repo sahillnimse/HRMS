@@ -140,6 +140,7 @@ class Candidate(Base):
 
     # --- Privacy, Consent & Provenance (Phase 3) ---
     consent_given_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consent_notice_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source: Mapped[str] = mapped_column(
         String(80),
         nullable=False,
@@ -147,6 +148,7 @@ class Candidate(Base):
         server_default="upload",
         index=True,
     )
+    referrer_name: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
 
     # --- Duplicate flagging ---
     is_duplicate_flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

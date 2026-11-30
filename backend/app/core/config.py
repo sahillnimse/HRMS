@@ -77,6 +77,18 @@ class Settings(BaseSettings):
     SENTRY_DSN: Optional[str] = None
     SENTRY_TRACES_SAMPLE_RATE: float = 0.1
 
+    # --- Phase D Growth Modules (all default OFF; enable per deployment) ---
+    ENABLE_PUBLIC_CAREERS: bool = False
+    ENABLE_JD_WRITER: bool = False
+    ENABLE_REQUISITIONS: bool = False
+    ENABLE_OFFER_LETTERS: bool = False
+    ENABLE_TOTP_2FA: bool = False
+    REQUIRE_ADMIN_2FA: bool = False
+    ENABLE_OIDC_SSO: bool = False
+    OIDC_ISSUER_URL: Optional[str] = None
+    OIDC_CLIENT_ID: Optional[str] = None
+    OIDC_CLIENT_SECRET: Optional[str] = None
+
     # --- File Storage ---
     STORAGE_BACKEND: str = "local"  # "local" | "s3" | "r2"
     UPLOAD_DIR: str = "./uploads"

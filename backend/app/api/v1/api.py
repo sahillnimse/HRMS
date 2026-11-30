@@ -8,6 +8,7 @@ from app.api.v1.endpoints import (
     auth,
     candidates,
     emails,
+    growth,
     interviews,
     jobs,
     notifications,
@@ -48,3 +49,8 @@ api_router.include_router(talent_pools.router, prefix="/talent-pools", tags=["ta
 api_router.include_router(settings_ep.router, prefix="/settings", tags=["settings"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])
 api_router.include_router(saved_views.router, prefix="/saved-views", tags=["saved-views"])
+api_router.include_router(growth.public_careers_router, prefix="/public/careers", tags=["public-careers"])
+api_router.include_router(growth.jd_writer_router, prefix="/jd-writer", tags=["jd-writer"])
+api_router.include_router(growth.requisitions_router, prefix="/requisitions", tags=["requisitions"])
+api_router.include_router(growth.offer_templates_router, prefix="/offer-templates", tags=["offer-templates"])
+api_router.include_router(growth.offer_letters_router, prefix="/offers", tags=["offer-letters"])

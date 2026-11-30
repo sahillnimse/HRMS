@@ -49,6 +49,13 @@ from app.schemas.auth import (
 )
 from app.services.audit import record_audit
 from app.services.email_sender import email_sender
+from app.services.totp import (
+    build_otpauth_uri,
+    consume_recovery_code,
+    generate_recovery_codes,
+    generate_totp_secret,
+    verify_totp,
+)
 
 router = APIRouter()
 
@@ -154,6 +161,24 @@ async def login(
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # D7: TOTP 2FA verification when enabled for the user
+    if user.totp_enabled and user.totp_secret:
+        code = (payload.totp_code or "").strip()
+        if not code:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="2FA_REQUIRED",
+            )
+        ok_totp = verify_totp(user.totp_secret, code)
+        if not ok_totp:
+            ok_rec, remaining = consume_recovery_code(user.totp_recovery_hashes or [], code)
+            if not ok_rec:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid 2FA verification code",
+                )
+            user.totp_recovery_hashes = remaining
 
     login_rate_limiter.record_success(ip, email)
 
@@ -716,3 +741,136 @@ async def admin_send_reset_link(
         metadata={},
     )
     return {"message": f"Password reset link sent to {target.email}."}
+
+
+# ===========================================================================
+# D7: TOTP 2FA & Optional OIDC SSO Status
+# ===========================================================================
+
+
+@router.get("/oidc/config")
+async def get_oidc_config():
+    """Return non-secret OIDC SSO configuration status (disabled by default)."""
+    configured = bool(
+        settings.ENABLE_OIDC_SSO
+        and settings.OIDC_ISSUER_URL
+        and settings.OIDC_CLIENT_ID
+        and settings.OIDC_CLIENT_SECRET
+    )
+    return {
+        "enabled": bool(settings.ENABLE_OIDC_SSO),
+        "configured": configured,
+        "issuer_url": settings.OIDC_ISSUER_URL if configured else None,
+        "totp_2fa_enabled": bool(settings.ENABLE_TOTP_2FA),
+        "require_admin_2fa": bool(settings.REQUIRE_ADMIN_2FA),
+    }
+
+
+@router.post("/2fa/setup")
+async def setup_2fa(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Generate a new TOTP secret, otpauth URI, and 8 single-use recovery codes (not enabled until verified)."""
+    if not settings.ENABLE_TOTP_2FA:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="2FA is disabled (ENABLE_TOTP_2FA=false).")
+    secret = generate_totp_secret()
+    plain_codes, hashes = generate_recovery_codes(8)
+    current_user.totp_secret = secret
+    current_user.totp_enabled = False
+    current_user.totp_recovery_hashes = hashes
+    db.add(current_user)
+    await db.commit()
+    return {
+        "secret": secret,
+        "otpauth_uri": build_otpauth_uri(secret, current_user.email),
+        "recovery_codes": plain_codes,
+    }
+
+
+@router.post("/2fa/verify-enable")
+async def verify_enable_2fa(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Verify a 6-digit TOTP code to activate 2FA and revoke all other refresh sessions."""
+    if not settings.ENABLE_TOTP_2FA:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="2FA is disabled.")
+    code = str(payload.get("code") or "").strip()
+    if not current_user.totp_secret or not verify_totp(current_user.totp_secret, code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid 6-digit authenticator code.")
+    current_user.totp_enabled = True
+    db.add(current_user)
+    await revoke_all_user_refresh_tokens(db, current_user.id)
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="enable_2fa",
+        entity="user",
+        entity_id=current_user.id,
+        metadata={"tokens_revoked": True},
+        commit=False,
+    )
+    await db.commit()
+    return {"totp_enabled": True, "message": "Two-factor authentication enabled."}
+
+
+@router.post("/2fa/disable")
+async def disable_2fa(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Disable own 2FA after confirming current password."""
+    password = str(payload.get("password") or "")
+    if not verify_password(password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
+    if settings.REQUIRE_ADMIN_2FA and current_user.role == UserRole.admin:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Admin accounts cannot disable 2FA while REQUIRE_ADMIN_2FA is enabled.",
+        )
+    current_user.totp_enabled = False
+    current_user.totp_secret = None
+    current_user.totp_recovery_hashes = []
+    db.add(current_user)
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="disable_2fa",
+        entity="user",
+        entity_id=current_user.id,
+        metadata={},
+        commit=False,
+    )
+    await db.commit()
+    return {"totp_enabled": False}
+
+
+@router.post("/users/{user_id}/reset-2fa")
+async def admin_reset_2fa(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.admin)),
+):
+    """Admin-only: reset a user's 2FA and revoke their refresh tokens."""
+    target = await get_user_by_id(db, user_id)
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    target.totp_enabled = False
+    target.totp_secret = None
+    target.totp_recovery_hashes = []
+    db.add(target)
+    await revoke_all_user_refresh_tokens(db, target.id)
+    await record_audit(
+        db,
+        user_id=current_user.id,
+        action="admin_reset_2fa",
+        entity="user",
+        entity_id=target.id,
+        metadata={"tokens_revoked": True},
+        commit=False,
+    )
+    await db.commit()
+    return {"message": f"2FA reset for {target.email}."}

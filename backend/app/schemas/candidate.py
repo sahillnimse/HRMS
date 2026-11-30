@@ -66,9 +66,11 @@ class CandidateCreate(BaseModel):
     preferred_locations: List[str] = Field(default_factory=list)
     open_to_relocate: Optional[bool] = None
 
-    # Privacy, consent & provenance (Phase 3)
+    # Privacy, consent & provenance (Phase 3 & D4)
     consent_given_at: Optional[datetime] = None
+    consent_notice_version: Optional[int] = None
     source: str = Field(default="upload", max_length=80)
+    referrer_name: Optional[str] = Field(None, max_length=160)
 
     raw_parsed_data: dict = Field(default_factory=dict)
 
@@ -107,7 +109,9 @@ class CandidateUpdate(BaseModel):
     preferred_locations: Optional[List[str]] = None
     open_to_relocate: Optional[bool] = None
     consent_given_at: Optional[datetime] = None
+    consent_notice_version: Optional[int] = None
     source: Optional[str] = Field(None, max_length=80)
+    referrer_name: Optional[str] = Field(None, max_length=160)
     raw_parsed_data: Optional[dict] = None
     is_duplicate_flagged: Optional[bool] = None
 
@@ -147,7 +151,9 @@ class CandidateResponse(BaseModel):
     preferred_locations: List[str] = Field(default_factory=list)
     open_to_relocate: Optional[bool] = None
     consent_given_at: Optional[datetime] = None
+    consent_notice_version: Optional[int] = None
     source: str = "upload"
+    referrer_name: Optional[str] = None
     raw_parsed_data: dict
     resume_file_id: Optional[UUID] = None
     is_duplicate_flagged: bool
@@ -179,6 +185,7 @@ class CandidateListItem(BaseModel):
     resume_file_id: Optional[UUID] = None
     resume_filename: Optional[str] = None
     source: str = "upload"
+    referrer_name: Optional[str] = None
     consent_given_at: Optional[datetime] = None
     created_at: datetime
     current_title: Optional[str] = None

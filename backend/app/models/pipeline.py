@@ -5,6 +5,7 @@ import enum
 from uuid import UUID as PyUUID
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Enum as SAEnum,
     Float,
@@ -52,6 +53,13 @@ class Job(Base):
         SAEnum(JobStatus, name="job_status", create_constraint=False),
         nullable=False,
         default=JobStatus.draft,
+        index=True,
+    )
+    is_public: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
         index=True,
     )
     created_by: Mapped[PyUUID | None] = mapped_column(
