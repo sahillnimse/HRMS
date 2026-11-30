@@ -79,6 +79,12 @@ npm run dev
 | `BULK_UPLOAD_MAX_FILES` / `REDIS_URL` | Bulk upload batch limit and optional Redis/ARQ worker queue (falls back to FastAPI `BackgroundTasks`) | `25` / — |
 | `DUPLICATE_NAME_SIMILARITY_THRESHOLD` | `pg_trgm` fuzzy name duplicate threshold (`0.0`–`1.0`) | `0.6` |
 | `CORS_ORIGINS` | Allowed frontend origins (JSON array or comma-separated) | `["http://localhost:5173"]` |
+| `ENABLE_PUBLIC_CAREERS` | Enable public unauthenticated `/careers` board & apply endpoint (`jobs.is_public` roles only) | `false` |
+| `ENABLE_JD_WRITER` | Enable JD writer/improver & deterministic inclusive-language checker (`POST /api/v1/jd-writer/*`) | `false` |
+| `ENABLE_REQUISITIONS` | Enable hiring requisitions approval workflow (`POST /api/v1/requisitions/*` -> auto draft Job) | `false` |
+| `ENABLE_OFFER_LETTERS` | Enable offer letter templates & immutable `reportlab` PDF snapshots (`admin`/`recruiter` only) | `false` |
+| `ENABLE_TOTP_2FA` / `REQUIRE_ADMIN_2FA` | Enable pure-Python RFC 6238 TOTP authenticator 2FA + 8 single-use recovery codes (`POST /api/v1/auth/2fa/*`) | `false` / `false` |
+| `ENABLE_OIDC_SSO` / `OIDC_ISSUER_URL` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Optional OIDC SSO configuration status (`GET /api/v1/auth/oidc/config`) | `false` / — |
 
 ## Roles & Permissions
 
@@ -120,6 +126,14 @@ All analytics metrics are derived directly from `application_events`, `applicati
 - `GET/POST /api/v1/privacy/erasure-requests`, `POST /api/v1/privacy/erasure-requests/{id}/execute` — India DPDP Act erasure & consent-withdrawal ledger with admin-executed full PII/file deletion and PII-free compliance proof.
 - **Playwright E2E Smoke Suite:** `frontend/e2e/smoke.spec.ts` (run locally via `npx playwright test frontend/e2e/smoke.spec.ts`).
 
+## Phases A–E Highlights (UI Polish, Settings Hub, Productivity, Growth Modules & Hygiene)
+
+- **Design System & Shared Cache (Phase A):** Ocean Teal (light) + Midnight (dark) semantic tokens, persisted user preferences (`users.preferences`, migration `0011`), `@tanstack/react-query` shared cache with deterministic invalidation (`docs/data-reflection.md`), `React.lazy` code splitting + `ErrorBoundary`, `Ctrl/Cmd+K` Command Palette, and shared UI kit.
+- **Settings, Account, Team & Audit (Phase B):** Typed `app_settings` registry (`migration 0012`) with `live` / `recompute` / `new_only` effects, impact preview, and `hiring_checks_settings_version` cache invalidation; `/settings`, `/account`, `/team` (last-admin/self-demotion guards & refresh-token revocation), `/audit` (paginated + audited CSV export), trimmed `/privacy`, and single-use forgot/reset password on `/login`.
+- **Productivity & Notifications (Phase C):** Bento Dashboard summary (`GET /api/v1/analytics/dashboard-summary`), `saved_views` + bulk candidate actions, persisted `notifications` (`migration 0013`) with 60s bell polling & scheduler reminders, `/pools` Talent Pools management (rename/merge), Kanban 10s Undo + auto-email chip, URL-synced Analytics filters + CSV export, and Interview timezone/day view + conflict check (`GET /api/v1/interviews/conflicts`).
+- **Growth Modules (Phase D, all opt-in default OFF, `migration 0014`):** Public `/careers` portal (honeypot, rate limit, magic-byte validation, DPDP consent version), JD Writer + deterministic inclusive-language checker, `/requisitions` approval -> auto draft Job, referral tracking (`referrer_name`), immutable Offer Letter PDF snapshots (`reportlab`, CTC RBAC), and RFC 6238 TOTP 2FA. **Calendar Sync (D6):** RFC 5545 `.ics` remains the default (`CALENDAR_PROVIDER=ics`); Google Calendar OAuth sync is intentionally skipped because no Google OAuth client credentials are configured.
+- **Engineering Hygiene (Phase E):** `ruff` + `pip-audit` + Vitest unit tests (`npm test`) + `npm audit` integrated into `.github/workflows/ci.yml`. See [`docs/build-progress.md`](docs/build-progress.md) and [`docs/data-reflection.md`](docs/data-reflection.md).
+
 ## Deployment Topology (Vercel + Render + Neon + R2)
 
 ```text
@@ -157,5 +171,5 @@ pytest
 
 ```bash
 cd frontend
-npx tsc --noEmit && npm run build
+npx tsc --noEmit && npm test && npm run build
 ```

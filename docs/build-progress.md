@@ -61,8 +61,8 @@ Tracks implementation status across the multi-phase upgrade round (premium Light
 ---
 
 ## Phase E — Engineering Hygiene (`feature/ui-phase-e`)
-- [ ] ESLint + `ruff` in CI
-- [ ] Non-blocking `npm audit` / `pip-audit` report in CI
-- [ ] Vitest + Testing Library unit tests for shared UI kit & query invalidation helpers
-- [ ] Extended Playwright smoke test (login -> change setting -> verify effect on dependent page)
-- [ ] Finalize `README.md` and `docs/data-reflection.md`
+- [x] `ruff` lint checks + `npm test` (Vitest) added to `.github/workflows/ci.yml`
+- [x] Non-blocking `npm audit` / `pip-audit` security reports added to CI
+- [x] Vitest + Testing Library unit tests (`frontend/src/test/shared.test.tsx`) for shared UI kit (`StatusBadge`, `StatCard`, `EmptyState`) & `invalidateAfterMutation` query-invalidation helper
+- [x] Extended Playwright smoke test (`frontend/e2e/smoke.spec.ts`: login -> core routes -> change setting -> verify dependent page -> reset)
+- [x] Finalized `README.md`, `docs/build-progress.md`, and `docs/data-reflection.md`
