@@ -1,6 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 import enum
+from typing import TYPE_CHECKING
 from uuid import UUID as PyUUID
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
@@ -8,6 +9,9 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.pipeline import Application, CandidateNote
 
 
 class ResumeFileStatus(str, enum.Enum):
