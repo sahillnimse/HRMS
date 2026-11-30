@@ -25,6 +25,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { DashboardKpiRow } from '@/features/dashboard/DashboardKpiRow'
+import { DashboardBentoPanel } from '@/features/dashboard/DashboardBentoPanel'
 import { DashboardActionStrip } from '@/features/dashboard/DashboardActionStrip'
 import { DashboardTalentBreakdown } from '@/features/dashboard/DashboardTalentBreakdown'
 import { DashboardSearchPanel } from '@/features/dashboard/DashboardSearchPanel'
@@ -301,6 +302,8 @@ export default function DashboardPage() {
       />
 
       <DashboardKpiRow stats={stats} loading={statsLoading} />
+
+      <DashboardBentoPanel />
 
       <DashboardActionStrip upcomingInterviews={upcomingInterviews} stuckSummary={stuckSummary} />
 

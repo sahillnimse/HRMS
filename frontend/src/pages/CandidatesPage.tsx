@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Bookmark,
   ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
   FileSpreadsheet,
   FileText,
+  FolderPlus,
   GitCompareArrows,
   LayoutGrid,
   List,
+  Plus,
   Search,
   Sparkles,
   Trash2,
@@ -22,7 +26,8 @@ import { useResumes } from '@/hooks/useResumes'
 import { useAuth } from '@/contexts/AuthContext'
 import { useBlindMode } from '@/contexts/BlindModeContext'
 import { useAddToast } from '@/components/ui/Toast'
-import { api, downloadBlobFile, fetchResumeBlob } from '@/lib/api'
+import { api, downloadBlobFile, fetchResumeBlob, getErrorMessage } from '@/lib/api'
+import { invalidateAfterMutation } from '@/lib/queryClient'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { CandidateCard } from '@/components/CandidateCard'
 import { CandidateTable } from '@/components/CandidateTable'
@@ -33,7 +38,15 @@ import { Select } from '@/components/ui/Select'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { cn, formatRelativeDate } from '@/lib/utils'
-import type { CandidateSearchItem, PendingResumeItem, ResumeUploadResponse } from '@/types'
+import type { CandidateSearchItem, PendingResumeItem, ResumeUploadResponse, TalentPool } from '@/types'
+
+interface SavedViewItem {
+  id: string
+  name: string
+  entity: string
+  filters: Record<string, string>
+  is_shared: boolean
+}
 
 const PENDING_CACHE_KEY = 'hrms_pending_uploads'
 
@@ -48,6 +61,7 @@ function getCachedUploads(): Record<string, ResumeUploadResponse> {
 
 export default function CandidatesPage() {
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const { canWrite } = useAuth()
   const { blindMode } = useBlindMode()
   const addToast = useAddToast()
@@ -77,6 +91,26 @@ export default function CandidatesPage() {
   const [deletePendingTarget, setDeletePendingTarget] = useState<PendingResumeItem | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [exportingXlsx, setExportingXlsx] = useState(false)
+
+  // Phase C: Saved views + Bulk actions
+  const [showSaveView, setShowSaveView] = useState(false)
+  const [newViewName, setNewViewName] = useState('')
+  const [newViewShared, setNewViewShared] = useState(false)
+  const [savingView, setSavingView] = useState(false)
+  const [bulkPoolId, setBulkPoolId] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
+
+  const { data: savedViews = [], refetch: refetchViews } = useQuery({
+    queryKey: ['saved-views', 'candidates'],
+    queryFn: async () => (await api.get<SavedViewItem[]>('/saved-views/?entity=candidates')).data,
+  })
+
+  const { data: pools = [] } = useQuery({
+    queryKey: ['talent-pools', 'list'],
+    queryFn: async () => (await api.get<TalentPool[]>('/talent-pools/')).data,
+    enabled: canWrite,
+  })
 
   const cachedUploads = useMemo(() => getCachedUploads(), [])
 
@@ -182,6 +216,83 @@ export default function CandidatesPage() {
       setDeletePendingTarget(null)
     } else {
       addToast('Failed to delete pending CV', 'error')
+    }
+  }
+
+  const handleSaveView = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newViewName.trim()) return
+    setSavingView(true)
+    try {
+      await api.post('/saved-views/', {
+        name: newViewName.trim(),
+        entity: 'candidates',
+        filters: { search, domain },
+        is_shared: newViewShared,
+      })
+      setNewViewName('')
+      setShowSaveView(false)
+      await refetchViews()
+      addToast('Saved view created', 'success')
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Failed to save view'), 'error')
+    } finally {
+      setSavingView(false)
+    }
+  }
+
+  const handleDeleteView = async (id: string) => {
+    try {
+      await api.delete(`/saved-views/${id}`)
+      await refetchViews()
+      addToast('Saved view deleted', 'info')
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Failed to delete view'), 'error')
+    }
+  }
+
+  const handleBulkAddToPool = async () => {
+    if (!bulkPoolId || compareIds.length === 0) return
+    setBulkBusy(true)
+    try {
+      const res = await api.post<{ succeeded: number; failed: number }>('/candidates/bulk-action', {
+        candidate_ids: compareIds,
+        action: 'add_to_pool',
+        pool_id: bulkPoolId,
+      })
+      await invalidateAfterMutation(qc, 'talentPool.change')
+      addToast(
+        `Added ${res.data.succeeded} candidate(s) to pool${res.data.failed ? ` (${res.data.failed} skipped)` : ''}`,
+        'success',
+      )
+      setBulkPoolId('')
+      setCompareIds([])
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Bulk pool action failed'), 'error')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  const handleBulkDelete = async () => {
+    if (compareIds.length === 0) return
+    setBulkBusy(true)
+    try {
+      const res = await api.post<{ succeeded: number; failed: number }>('/candidates/bulk-action', {
+        candidate_ids: compareIds,
+        action: 'delete',
+      })
+      await invalidateAfterMutation(qc, 'candidate.delete')
+      await qc.invalidateQueries({ queryKey: ['candidates'] })
+      addToast(`Deleted ${res.data.succeeded} candidate(s)`, 'success')
+      setCompareIds([])
+      setConfirmBulkDelete(false)
+      loadCandidates()
+      void fetchStats()
+    } catch (err) {
+      addToast(getErrorMessage(err, 'Bulk delete failed'), 'error')
+    } finally {
+      setBulkBusy(false)
     }
   }
 
@@ -305,8 +416,78 @@ export default function CandidatesPage() {
         </Card>
       )}
 
+      {/* Saved Views Strip */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
+          <Bookmark size={12} /> Saved views:
+        </span>
+        {savedViews.map((sv) => (
+          <div
+            key={sv.id}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setSearch(sv.filters.search || '')
+                setDebouncedSearch(sv.filters.search || '')
+                setDomain(sv.filters.domain || '')
+                setPage(1)
+              }}
+              className="font-medium text-foreground hover:text-brand-600 dark:hover:text-brand-400"
+            >
+              {sv.name}
+              {sv.is_shared && <span className="ml-1 text-[10px] text-muted-foreground">(shared)</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDeleteView(sv.id)}
+              className="text-muted-foreground hover:text-red-500"
+              aria-label={`Delete view ${sv.name}`}
+            >
+              <X size={11} />
+            </button>
+          </div>
+        ))}
+        {!showSaveView ? (
+          <Button variant="ghost" size="sm" onClick={() => setShowSaveView(true)} className="h-7 px-2 text-xs">
+            <Plus size={12} /> Save current filter
+          </Button>
+        ) : (
+          <form onSubmit={(e) => void handleSaveView(e)} className="flex flex-wrap items-center gap-1.5">
+            <Input
+              value={newViewName}
+              onChange={(e) => setNewViewName(e.target.value)}
+              placeholder="View name…"
+              className="h-7 w-36 text-xs"
+              required
+            />
+            <label className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={newViewShared}
+                onChange={(e) => setNewViewShared(e.target.checked)}
+              />
+              Shared
+            </label>
+            <Button type="submit" size="sm" loading={savingView} className="h-7 px-2.5 text-xs">
+              Save
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowSaveView(false)}
+              className="h-7 px-2 text-xs"
+            >
+              Cancel
+            </Button>
+          </form>
+        )}
+      </div>
+
       {/* Search + Domain Filter + View Switcher */}
-      <div className="flex flex-col gap-3 rounded-2xl border bg-white p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative flex-1 max-w-md">
             <Search
@@ -454,16 +635,51 @@ export default function CandidatesPage() {
       )}
 
       {compareIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-2 text-xs font-medium text-brand-900">
-            <GitCompareArrows size={16} className="text-brand-600" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-3 shadow-sm dark:border-brand-500/30 dark:bg-brand-500/10">
+          <div className="flex items-center gap-2 text-xs font-medium text-brand-900 dark:text-brand-200">
+            <GitCompareArrows size={16} className="text-brand-600 dark:text-brand-400" />
             <span>
-              <span className="font-bold">{compareIds.length}</span> of 3 candidates selected for
-              comparison
-              {compareIds.length < 2 ? ' (pick at least 2)' : ''}
+              <span className="font-bold">{compareIds.length}</span> candidate{compareIds.length === 1 ? '' : 's'} selected
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite && pools.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <Select
+                  value={bulkPoolId}
+                  onChange={(e) => setBulkPoolId(e.target.value)}
+                  className="h-8 w-40 text-xs"
+                  aria-label="Select pool for bulk add"
+                >
+                  <option value="">Add to pool…</option>
+                  {pools.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!bulkPoolId || bulkBusy}
+                  loading={bulkBusy}
+                  onClick={() => void handleBulkAddToPool()}
+                >
+                  <FolderPlus size={13} /> Add
+                </Button>
+              </div>
+            )}
+            {canWrite && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={bulkBusy}
+                onClick={() => setConfirmBulkDelete(true)}
+                className="text-red-600 hover:border-red-300 hover:bg-red-50 dark:text-red-400"
+              >
+                <Trash2 size={13} /> Delete ({compareIds.length})
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={() => setCompareIds([])}>
               Clear
             </Button>
@@ -478,6 +694,16 @@ export default function CandidatesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        title={`Delete ${compareIds.length} selected candidate${compareIds.length === 1 ? '' : 's'}?`}
+        description={`This will permanently remove ${compareIds.length} candidate record(s), their applications, and stored resume files while keeping PII-free audit logs.`}
+        confirmLabel={`Delete ${compareIds.length} Candidate${compareIds.length === 1 ? '' : 's'}`}
+        loading={bulkBusy}
+        onConfirm={() => void handleBulkDelete()}
+        onCancel={() => setConfirmBulkDelete(false)}
+      />
 
       {!loading && candidates.length > 0 && view === 'grid' && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

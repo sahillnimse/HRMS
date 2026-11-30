@@ -29,6 +29,8 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'))
 const AccountPage = lazy(() => import('@/pages/AccountPage'))
 const TeamPage = lazy(() => import('@/pages/TeamPage'))
 const AuditPage = lazy(() => import('@/pages/AuditPage'))
+const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'))
+const TalentPoolsPage = lazy(() => import('@/pages/TalentPoolsPage'))
 
 function ShellRoute({
   children,
@@ -187,6 +189,22 @@ function App() {
                       element={
                         <ShellRoute scope="Audit Logs" allowedRoles={['admin']}>
                           <AuditPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/notifications"
+                      element={
+                        <ShellRoute scope="Notifications">
+                          <NotificationsPage />
+                        </ShellRoute>
+                      }
+                    />
+                    <Route
+                      path="/pools"
+                      element={
+                        <ShellRoute scope="Talent Pools">
+                          <TalentPoolsPage />
                         </ShellRoute>
                       }
                     />

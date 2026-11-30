@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Filter, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { Download, Filter, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { api, getErrorMessage } from '@/lib/api'
 import { queryKeys } from '@/lib/queryClient'
 import { useBlindMode } from '@/contexts/BlindModeContext'
@@ -28,15 +29,26 @@ function isoDateDaysAgo(days: number): string {
 
 export default function AnalyticsPage() {
   const { blindMode } = useBlindMode()
+  const [searchParams, setSearchParams] = useSearchParams()
 
-  const [jobId, setJobId] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  const [jobId, setJobId] = useState(() => searchParams.get('job') || '')
+  const [startDate, setStartDate] = useState(() => searchParams.get('start') || '')
+  const [endDate, setEndDate] = useState(() => searchParams.get('end') || '')
   const [showThresholdControls, setShowThresholdControls] = useState(false)
   const [appliedDays, setAppliedDays] = useState('7')
   const [screenedDays, setScreenedDays] = useState('7')
   const [interviewDays, setInterviewDays] = useState('10')
   const [offerDays, setOfferDays] = useState('7')
+
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (jobId) next.set('job', jobId)
+    if (startDate) next.set('start', startDate)
+    if (endDate) next.set('end', endDate)
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true })
+    }
+  }, [jobId, startDate, endDate, searchParams, setSearchParams])
 
   const { data: jobs = [] } = useQuery({
     queryKey: queryKeys.jobs.list({ scope: 'analytics-filter' }),
@@ -94,6 +106,32 @@ export default function AnalyticsPage() {
   const loading = analyticsQuery.isLoading
   const data = analyticsQuery.data
 
+  const handleExportCsv = () => {
+    if (!data) return
+    const rows: string[][] = [['Section', 'Metric / Stage', 'Count', 'Conversion / Detail']]
+    data.funnel.stages.forEach((s) => {
+      rows.push([
+        'Funnel',
+        s.stage,
+        String(s.reached_count),
+        s.conversion_from_previous_pct != null ? `${s.conversion_from_previous_pct}%` : '',
+      ])
+    })
+    data.sources.sources.forEach((src) => {
+      rows.push(['Source', src.source, String(src.candidates_count), `${src.hired_count} hired (${src.hire_rate_pct}%)`])
+    })
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `hrms-analytics-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div className="space-y-6 pb-10">
       <PageHeader
@@ -102,6 +140,15 @@ export default function AnalyticsPage() {
         description="Live funnel conversion, stage velocity, candidate source performance, and SLA bottleneck alerts derived directly from pipeline stage history."
         actions={
           <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCsv}
+              disabled={!data}
+            >
+              <Download size={15} />
+              Export CSV
+            </Button>
             <Button
               variant="secondary"
               size="sm"

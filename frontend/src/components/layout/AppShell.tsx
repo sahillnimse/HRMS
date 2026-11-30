@@ -18,6 +18,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Tag,
   Upload,
   UserCog,
   Users,
@@ -61,6 +62,12 @@ const NAV: NavEntry[] = [
     label: 'Jobs',
     icon: Briefcase,
     match: (p) => p.startsWith('/jobs'),
+  },
+  {
+    to: '/pools',
+    label: 'Talent Pools',
+    icon: Tag,
+    match: (p) => p.startsWith('/pools'),
   },
   {
     to: '/interviews',

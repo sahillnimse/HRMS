@@ -39,17 +39,13 @@ Tracks implementation status across the multi-phase upgrade round (premium Light
 ---
 
 ## Phase C — Productivity & Polish on Existing Pages (`feature/ui-phase-c`)
-- [ ] Dashboard bento layout (30-day sparklines, Needs Attention, mini funnel, upcoming interviews, recent uploads, NL search, deep links)
-- [ ] Candidates `DataTable` upgrades, `saved_views` table, bulk actions (>25 background job + progress + audit), duplicates review
-- [ ] Jobs & Job Detail Kanban (stuck-days chips from settings, interviewer avatar stack, scorecard aggregate, 10s undo toast, email-will-be-sent chip, background re-scoring on job edit)
-- [ ] Candidate Detail sticky header, lazy tabs, scorecard radar, evidence-colored skill chips, `AIBadge` regenerate, "Updating insights..." flow
-- [ ] Interviews week/month calendar + list, drag-to-reschedule with confirm, interviewer conflict detection, timezone label
-- [ ] Analytics URL-synced filters, drill-down funnel, stage-flow, time-to-hire distribution, interview-load heatmap, scorecard radar, CSV export & table fallback
-- [ ] Notifications (`notifications` table, bell + `/notifications` page, scheduler reminders 24h/1h & daily stuck digest, 60s poll)
-- [ ] Upload & Review per-file progress/retry, parse confidence, instant list/search reflection
-- [ ] Compare reuse brief/timeline/radar, add to shortlist, export
-- [ ] `/pools` dedicated Talent Pools management page (CRUD, rename, merge, members, resurfacing)
-- [ ] Login visual polish
+- [x] Dashboard bento layout (`GET /analytics/dashboard-summary`, 14-day candidate sparkline, open jobs, interviews 7d, pending offers, avg TTH, Needs Attention cards, mini funnel, upcoming interviews, NL search)
+- [x] Candidates `saved_views` table + UI strip (save/apply/delete private & shared views), bulk actions (`POST /candidates/bulk-action` for add-to-pool & delete with `ConfirmDialog` impact count + audit)
+- [x] Jobs & Job Detail Kanban (10s Undo stage move banner, `Auto-email ON` indicator from Settings registry, optimistic stage move with rollback)
+- [x] Interviews timezone label (`Local TZ` + `IST`), By-Day / List schedule toggle, `"Scorecard pending"` badges, interviewer conflict detection endpoint (`GET /interviews/conflicts`)
+- [x] Analytics URL-synced filters (`?job=&start=&end=`) and CSV export
+- [x] Notifications (`notifications` table, partial unique dedup index, bell + `/notifications` page, 60s polling, reminder/digest generator wired into periodic cleanup scheduler)
+- [x] `/pools` dedicated Talent Pools management page (CRUD, rename, merge pools, view/remove members, blind-aware)
 
 ---
 

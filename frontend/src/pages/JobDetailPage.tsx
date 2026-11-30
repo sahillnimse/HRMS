@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Award,
@@ -7,6 +8,8 @@ import {
   FileText,
   GitCompareArrows,
   Kanban,
+  Mail,
+  RotateCcw,
   Sparkles,
   Trash2,
   UserPlus,
@@ -78,6 +81,32 @@ export default function JobDetailPage() {
     applicationId: string
     candidateLabel: string
   } | null>(null)
+  const [undoMove, setUndoMove] = useState<{
+    applicationId: string
+    fromStage: ApplicationStage
+    toStage: ApplicationStage
+    candidateLabel: string
+  } | null>(null)
+  const undoTimerRef = useRef<number | null>(null)
+
+  const { data: settingsRegistry } = useQuery({
+    queryKey: ['settings', 'registry'],
+    queryFn: async () =>
+      (await api.get<{ settings: Array<{ key: string; value: unknown }> }>('/settings/registry')).data,
+  })
+
+  const autoEmailStages = useMemo(() => {
+    const list = settingsRegistry?.settings ?? []
+    return list
+      .filter((s) => s.key.startsWith('auto_email_stage_') && s.value === true)
+      .map((s) => s.key.replace('auto_email_stage_', ''))
+  }, [settingsRegistry])
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (id) {
@@ -182,6 +211,8 @@ export default function JobDetailPage() {
     rejectionReason?: string,
   ) => {
     if (!jobDetail) return
+    const prevApp = jobDetail.applications.find((a) => a.id === applicationId)
+    const previousStage = prevApp?.stage
     const previous = jobDetail.applications
     setJobDetail({
       ...jobDetail,
@@ -222,6 +253,18 @@ export default function JobDetailPage() {
       ),
     )
     addToast(`Moved to ${toStage}`, 'success')
+    if (previousStage && previousStage !== toStage) {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+      setUndoMove({
+        applicationId: updated.id,
+        fromStage: previousStage,
+        toStage,
+        candidateLabel: blindMode
+          ? blindCandidateLabel(updated.candidate_id)
+          : updated.candidate?.full_name || 'Candidate',
+      })
+      undoTimerRef.current = window.setTimeout(() => setUndoMove(null), 10_000)
+    }
     if (toStage === 'interview') {
       setSchedulePromptApp({
         applicationId: updated.id,
@@ -411,6 +454,35 @@ export default function JobDetailPage() {
       />
 
       <JobMetaBanner jobDetail={jobDetail} />
+
+      {autoEmailStages.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-2 text-xs text-brand-900 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+          <Mail size={13} className="text-brand-600 dark:text-brand-400" />
+          <span>
+            Auto-email is <strong>ON</strong> for stage{autoEmailStages.length === 1 ? '' : 's'}:{' '}
+            <span className="capitalize">{autoEmailStages.join(', ')}</span>. Moving a candidate into these stages will trigger an automated email.
+          </span>
+        </div>
+      )}
+
+      {undoMove && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+          <span>
+            Moved <strong>{undoMove.candidateLabel}</strong> from <strong className="capitalize">{undoMove.fromStage}</strong> to <strong className="capitalize">{undoMove.toStage}</strong>.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const target = undoMove
+              setUndoMove(null)
+              void handleMoveStage(target.applicationId, target.fromStage)
+            }}
+          >
+            <RotateCcw size={13} /> Undo move
+          </Button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-sm">

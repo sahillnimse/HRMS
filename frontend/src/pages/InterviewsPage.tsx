@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Calendar, Download, FileText, Mail, Plus, Star } from 'lucide-react'
+import { Calendar, Clock, Download, FileText, Globe, LayoutList, Mail, Plus, Star } from 'lucide-react'
 import { api, downloadBlobFile, getErrorMessage } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useBlindMode } from '@/contexts/BlindModeContext'
@@ -36,10 +36,35 @@ export default function InterviewsPage() {
   const addToast = useAddToast()
 
   const [tab, setTab] = useState<PageTab>('mine')
+  const [scheduleView, setScheduleView] = useState<'list' | 'week'>('list')
   const [interviews, setInterviews] = useState<InterviewItem[]>([])
   const [scTemplates, setScTemplates] = useState<ScorecardTemplate[]>([])
   const [emailTemplates, setEmailTemplates] = useState<EmailTemplate[]>([])
   const [loading, setLoading] = useState(true)
+
+  const localTimeZone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'
+    } catch {
+      return 'Asia/Kolkata'
+    }
+  }, [])
+
+  const interviewsByDay = useMemo(() => {
+    const groups = new Map<string, InterviewItem[]>()
+    for (const iv of interviews) {
+      const dayKey = new Date(iv.scheduled_at).toLocaleDateString('en-IN', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'Asia/Kolkata',
+      })
+      const arr = groups.get(dayKey) || []
+      arr.push(iv)
+      groups.set(dayKey, arr)
+    }
+    return Array.from(groups.entries())
+  }, [interviews])
 
   // Admin quick email template editor
   const [editingTpl, setEditingTpl] = useState<EmailTemplate | null>(null)
@@ -112,6 +137,31 @@ export default function InterviewsPage() {
         eyebrow="Interview Workflow"
         title="Interviews & Templates"
         description="View your upcoming interviews in Asia/Kolkata (IST), download .ics calendar invites, and manage hiring scorecard & email templates."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary" className="gap-1">
+              <Globe size={12} /> Local TZ: {localTimeZone} (Display: IST)
+            </Badge>
+            {tab === 'mine' && (
+              <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setScheduleView('list')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${scheduleView === 'list' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  <LayoutList size={12} /> List
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScheduleView('week')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${scheduleView === 'week' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  <Calendar size={12} /> By Day
+                </button>
+              </div>
+            )}
+          </div>
+        }
       />
 
       <Tabs
@@ -150,6 +200,63 @@ export default function InterviewsPage() {
               Kanban board or schedule from a candidate profile.
             </CardContent>
           </Card>
+        ) : scheduleView === 'week' ? (
+          <div className="space-y-4">
+            {interviewsByDay.map(([day, items]) => (
+              <div key={day} className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  {day} ({items.length})
+                </h3>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {items.map((iv) => (
+                    <Card key={iv.id} className="card-interactive">
+                      <CardContent className="flex flex-col justify-between gap-3 p-4">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-display text-sm font-bold text-foreground">
+                              {iv.round_name}
+                            </span>
+                            <Badge variant="brand" className="capitalize">
+                              {iv.mode}
+                            </Badge>
+                            {iv.scorecard_aggregate.count === 0 && (
+                              <Badge variant="warning">
+                                <Clock size={11} /> Scorecard pending
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {iv.candidate_name || 'Candidate'}
+                            {iv.job_title ? ` · ${iv.job_title}` : ''} · {formatIST(iv.scheduled_at)} ({iv.duration_minutes}m)
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              void downloadBlobFile(
+                                `/interviews/${iv.id}/ics`,
+                                { blind: blindMode },
+                                `interview-${iv.id.slice(0, 8)}.ics`,
+                              )
+                            }
+                          >
+                            <Download size={13} /> .ics
+                          </Button>
+                          {iv.candidate_id && (
+                            <Button asChild size="sm">
+                              <Link to={`/candidates/${iv.candidate_id}`}>Open Profile</Link>
+                            </Button>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="space-y-3">
             {interviews.map((iv) => (
@@ -157,7 +264,7 @@ export default function InterviewsPage() {
                 <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display text-sm font-bold text-slate-900">
+                      <span className="font-display text-sm font-bold text-foreground">
                         {iv.round_name}
                       </span>
                       <Badge variant="brand" className="capitalize">
@@ -166,15 +273,19 @@ export default function InterviewsPage() {
                       <Badge variant="secondary" className="capitalize">
                         {iv.status}
                       </Badge>
-                      {iv.scorecard_aggregate.count > 0 && (
+                      {iv.scorecard_aggregate.count > 0 ? (
                         <Badge variant="success">
                           {iv.scorecard_aggregate.average_rating != null
                             ? `★ ${iv.scorecard_aggregate.average_rating}/${iv.scorecard_aggregate.scale} (${iv.scorecard_aggregate.count})`
                             : `${iv.scorecard_aggregate.count} scorecard${iv.scorecard_aggregate.count === 1 ? '' : 's'} (submit yours to view)`}
                         </Badge>
+                      ) : (
+                        <Badge variant="warning">
+                          <Clock size={11} /> Scorecard pending
+                        </Badge>
                       )}
                     </div>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-muted-foreground">
                       {iv.candidate_name || 'Candidate'}
                       {iv.job_title ? ` · ${iv.job_title}` : ''} · {formatIST(iv.scheduled_at)} (
                       {iv.duration_minutes}m)
